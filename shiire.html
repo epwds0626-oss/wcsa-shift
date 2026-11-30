@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<title>仕入帳</title>
+<!--
+  仕入帳【追加 R8.11.30】
+  ・入力は2通り：①文字で入力（1行に1品）②写真から読み取る（読み取った文字を直してから表にする）
+  ・写真の読み取り：基本は端末内の文字認識（Tesseract.js・印刷の納品書向け。手書きはほぼ読めない）。
+    管理者がこの端末に Gemini APIキーを入れた場合だけ、手書きも読めるAI読み取りに切り替わる（キーは端末内だけに保存）。
+  ・データ：shiire/{enya|marco}/{YYYYMMDD}/{pushKey} = {name, qty, unit, sup, price, amt, by, src, at}
+      price は1単位あたりの単価。ただし g は1kgあたり、ml は1Lあたり。
+  ・品名の記憶：shiire_items/{shop}/{品名キー} = {name, unit, sup, price, at}（次回の候補と単価の自動入力に使う）
+-->
+<style>
+:root{
+  --bg:#eef1f3; --surface:#fff; --surface2:#f4f5f8; --surface3:#e7e9ef;
+  --border:#d7dae2; --text:#1a1c22; --text2:#5b6070; --text3:#8c92a4;
+  --accent:#1a7fbf; --accent-bg:#e4f1fa; --ok:#0a7d4f; --ok-bg:#e3f4ec; --warn:#b26a00; --warn-bg:#fff3e0; --ng:#c2410c;
+  --shadow:0 1px 3px rgba(20,25,40,.06),0 4px 16px rgba(20,25,40,.06);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:'Hiragino Sans','Yu Gothic','Noto Sans JP',sans-serif;font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-family:inherit;font-size:16px}
+#app{display:flex;flex-direction:column;height:100%}
+.mhead{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:0 1px 6px rgba(20,25,40,.05)}
+.row{display:flex;align-items:center;gap:8px;padding:9px 12px;flex-wrap:wrap}
+.title{font-size:15px;font-weight:800;white-space:nowrap}
+.shoptag{font-size:11px;font-weight:800;color:#fff;background:var(--accent);border-radius:6px;padding:1px 7px;margin-left:4px;vertical-align:2px}
+.spacer{flex:1}
+.hbtn{border:1px solid var(--border);background:var(--surface2);color:var(--text2);height:34px;padding:0 12px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.seg{display:flex;background:var(--surface3);border-radius:10px;padding:3px;gap:2px;flex-shrink:0}
+.seg button{border:none;background:transparent;color:var(--text2);font-size:13px;font-weight:700;padding:7px 14px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.seg button.active{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 80px}
+.wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:14px}
+.card h2{font-size:15px;font-weight:800;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.lead{font-size:12.5px;color:var(--text2);margin-bottom:10px}
+.note{font-size:12px;color:var(--text2)}
+.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:640px){.fields{grid-template-columns:1fr 1fr}.fields .f-sup{grid-column:1/-1}}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:var(--text2)}
+.inp{border:1px solid var(--border);border-radius:9px;padding:8px 10px;background:#fff;color:var(--text);width:100%;min-width:0}
+.inp:focus{outline:2px solid rgba(26,127,191,.2);border-color:var(--accent)}
+textarea.inp{min-height:150px;resize:vertical;line-height:1.7}
+.btn{border:none;border-radius:10px;height:44px;padding:0 16px;font-weight:800;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--accent);color:#fff}
+.btn.ok{background:var(--ok);color:#fff}
+.btn.sub{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn:disabled{opacity:.5;cursor:default}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ex{background:var(--surface2);border-radius:9px;padding:8px 10px;font-size:12.5px;color:var(--text2);margin-bottom:8px;line-height:1.7}
+.ex code{font-family:inherit;color:var(--text);font-weight:700}
+/* 写真 */
+.photo-drop{display:block;border:2px dashed var(--border);border-radius:12px;padding:18px;text-align:center;cursor:pointer;background:var(--surface2)}
+.photo-drop b{display:block;font-size:16px;margin-bottom:2px}
+.photo-box{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+@media(max-width:640px){.photo-box{grid-template-columns:1fr}}
+.photo-box img{width:100%;max-height:420px;object-fit:contain;border-radius:10px;background:#222}
+.prog{height:8px;background:var(--surface3);border-radius:4px;overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.engine{font-size:12px;font-weight:800;border-radius:999px;padding:2px 10px;background:var(--surface3);color:var(--text2)}
+.engine.ai{background:var(--ok-bg);color:var(--ok)}
+/* 確認表 */
+.tbl{display:flex;flex-direction:column;gap:6px}
+.tr{display:grid;grid-template-columns:2.2fr .9fr .9fr 1.5fr 1.1fr 1.2fr 36px;gap:6px;align-items:center}
+.tr.h{font-size:11.5px;font-weight:800;color:var(--text2)}
+.tr .inp{padding:7px 8px;font-size:15px}
+.tr .x{border:none;background:var(--surface2);color:var(--text3);width:36px;height:36px;border-radius:8px;font-size:16px;cursor:pointer}
+.plabel{font-size:10.5px;color:var(--text3);font-weight:700;text-align:right;margin-top:-2px}
+.tr.bad .inp.need{border-color:var(--ng);background:#fff6f2}
+@media(max-width:640px){
+  .tr.h{display:none}
+  .tr{grid-template-columns:1fr 1fr;background:var(--surface2);border-radius:10px;padding:8px;position:relative}
+  .tr .c-name{grid-column:1/-1;padding-right:40px}
+  .tr .c-sup{grid-column:1/-1}
+  .tr .x{position:absolute;top:8px;right:8px}
+  .tr [data-ph]::before{content:attr(data-ph);display:block;font-size:10.5px;font-weight:800;color:var(--text2)}
+}
+.total{display:flex;justify-content:flex-end;gap:10px;align-items:baseline;margin-top:10px;font-weight:800}
+.total .n{font-size:22px;font-variant-numeric:tabular-nums}
+.skip{margin-top:8px;background:var(--warn-bg);color:var(--warn);border-radius:9px;padding:8px 10px;font-size:12.5px}
+.msg{border-radius:10px;padding:10px 12px;font-weight:800;font-size:13.5px}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.msg.ng{background:#fdeee5;color:var(--ng)}
+/* 一覧 */
+.mon{display:flex;align-items:center;gap:8px;justify-content:center}
+.mon .m{font-size:18px;font-weight:900;min-width:130px;text-align:center}
+.mon button{width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:var(--surface);font-size:18px;cursor:pointer}
+.kpi{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;margin-top:6px}
+.kpi .big{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums}
+.kpi .s{color:var(--text2);font-size:12.5px}
+.sups{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.sup{display:grid;grid-template-columns:110px 1fr 90px;gap:8px;align-items:center;font-size:13px}
+.sup .bar{height:12px;border-radius:6px;background:var(--surface3);overflow:hidden}
+.sup .bar i{display:block;height:100%;background:var(--accent)}
+.sup .v{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.sup .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day{background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.day .dh{display:flex;justify-content:space-between;align-items:baseline;padding:9px 12px;background:var(--surface2);font-weight:900}
+.day .dh span:last-child{font-variant-numeric:tabular-nums}
+.it{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 12px;border-top:1px solid var(--surface3);cursor:pointer}
+.it .nm{font-weight:800}
+.it .q{color:var(--text2);font-size:12.5px}
+.it .a{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;grid-row:1/3;grid-column:2;align-self:center}
+.it .a small{display:block;font-size:11px;color:var(--text3);font-weight:700}
+.empty{text-align:center;color:var(--text2);padding:24px 8px}
+/* 修正画面 */
+.modal{position:fixed;inset:0;background:rgba(20,25,40,.45);z-index:100;display:flex;align-items:flex-end;justify-content:center}
+.modal .sheet{background:var(--surface);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px;max-height:92%;overflow-y:auto}
+@media(min-width:641px){.modal{align-items:center}.modal .sheet{border-radius:16px}}
+.sheet .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.sheet .full{grid-column:1/-1}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="mhead">
+    <div class="row">
+      <button class="hbtn" type="button" onclick="goHome()" aria-label="WCSAに戻る">🏠</button>
+      <span class="title">📦 仕入帳<span class="shoptag" id="shopTag">マルコ</span></span>
+      <span class="spacer"></span>
+      <div class="seg" id="viewSeg">
+        <button data-v="input" type="button" onclick="setView('input')">入力</button>
+        <button data-v="list" type="button" onclick="setView('list')">一覧</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="body"><div class="wrap">
+
+    <!-- ===== 入力 ===== -->
+    <div id="v-input">
+      <div class="card">
+        <div class="fields">
+          <label class="f">仕入れた日<input class="inp" type="date" id="fDate"></label>
+          <label class="f">記入した人<input class="inp" type="text" id="fBy" placeholder="名前" autocomplete="off"></label>
+          <label class="f f-sup">仕入先（全部の品に入ります）<input class="inp" type="text" id="fSup" list="dlSup" placeholder="例：三和" autocomplete="off"></label>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <div class="seg" id="modeSeg" style="display:inline-flex;margin-bottom:12px">
+          <button data-m="text" type="button" onclick="setMode('text')">✏️ 文字で入力</button>
+          <button data-m="photo" type="button" onclick="setMode('photo')">📷 写真から読み取る</button>
+        </div>
+
+        <div id="m-photo" hidden>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+            <span class="engine" id="engineTag">端末内の読み取り</span>
+            <span class="spacer"></span>
+            <button class="hbtn" type="button" onclick="openSettings()">⚙ 読み取り設定</button>
+          </div>
+          <label class="photo-drop" for="fPhoto">
+            <b>📷 写真を撮る・選ぶ</b>
+            <span class="note">メモや納品書を、まっすぐ・明るい所で撮ってください。</span>
+          </label>
+          <input type="file" id="fPhoto" accept="image/*" hidden onchange="onPhoto(this)">
+          <div class="prog" id="prog" hidden><i id="progBar"></i></div>
+          <div class="note" id="progTxt" style="margin-top:4px"></div>
+          <div class="photo-box" id="photoBox" hidden>
+            <img id="photoImg" alt="撮った写真">
+            <div>
+              <div class="note" style="font-weight:800;margin-bottom:4px">読み取った文字（写真を見ながら、まちがいを直してください）</div>
+              <textarea class="inp" id="ocrText" style="min-height:260px"></textarea>
+              <button class="btn pri" type="button" style="width:100%;margin-top:8px" onclick="toTable('ocrText','photo')">⬇ この内容で表にする</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="m-text">
+          <div class="ex">1行に1品ずつ書きます。<br>
+            <code>玉ねぎ 3個</code>　<code>れんこん 380g</code>　<code>じゃがいも 1.5kg</code><br>
+            単価は <code>@</code>、金額は <code>円</code> を付けます：<code>じゃがいも 1500g @400</code>（1kg 400円）　<code>卵 2箱 3200円</code><br>
+            行の先頭に <code>11/10</code> のように日付を書くと、その日の仕入れになります。</div>
+          <textarea class="inp" id="txtIn" placeholder="玉ねぎ 3個&#10;れんこん 380g&#10;じゃがいも 1500g"></textarea>
+          <div class="btns"><button class="btn pri" type="button" onclick="toTable('txtIn','text')">⬇ 表にする</button></div>
+        </div>
+      </div>
+
+      <div class="card" id="confirmCard" style="margin-top:12px" hidden>
+        <h2>✅ 確認して保存</h2>
+        <div class="lead">数字と単位を確かめてください。単価を入れると金額は自動で計算します。金額だけ入れても大丈夫です。</div>
+        <div class="tbl" id="tbl"></div>
+        <div id="skipBox"></div>
+        <div class="btns">
+          <button class="btn sub" type="button" onclick="addRow()">＋ 1行ふやす</button>
+          <span class="spacer"></span>
+        </div>
+        <div class="total"><span>合計</span><span class="n" id="sumAmt">0</span><span>円</span></div>
+        <div class="btns"><button class="btn ok" type="button" id="saveBtn" style="flex:1" onclick="saveRows()">💾 仕入帳に保存する</button></div>
+      </div>
+      <div id="saveMsg" style="margin-top:12px"></div>
+    </div>
+
+    <!-- ===== 一覧 ===== -->
+    <div id="v-list" hidden>
+      <div class="card">
+        <div class="mon"><button type="button" onclick="moveMonth(-1)">‹</button><span class="m" id="monLabel"></span><button type="button" onclick="moveMonth(1)">›</button></div>
+        <div id="monSum"></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <input class="inp" id="q" type="search" placeholder="🔍 品名・仕入先で探す" style="flex:1;min-width:160px" oninput="renderList()">
+        <button class="btn sub" type="button" onclick="downloadCsv()">⬇ CSV</button>
+      </div>
+      <div id="days" style="display:flex;flex-direction:column;gap:10px;margin-top:12px"></div>
+    </div>
+
+  </div></div>
+</div>
+
+<datalist id="dlSup"></datalist>
+<datalist id="dlItem"></datalist>
+<datalist id="dlUnit"><option value="g"><option value="kg"><option value="個"><option value="本"><option value="袋"><option value="箱"><option value="ケース"><option value="パック"><option value="束"><option value="枚"><option value="缶"><option value="尾"><option value="玉"><option value="L"><option value="ml"></datalist>
+
+<div class="modal" id="editModal" hidden onclick="if(event.target===this)closeEdit()"><div class="sheet" id="editSheet"></div></div>
+<div class="modal" id="setModal" hidden onclick="if(event.target===this)closeSettings()"><div class="sheet" id="setSheet"></div></div>
+
+<script>
+var firebaseConfig={apiKey:"AIzaSyA3YVQwyAudMEZJs_rfEW8IHfxh4Grvlbw",authDomain:"wcsa-shift.firebaseapp.com",databaseURL:"https://wcsa-shift-default-rtdb.firebaseio.com",projectId:"wcsa-shift",storageBucket:"wcsa-shift.firebasestorage.app",messagingSenderId:"521554404721",appId:"1:521554404721:web:f59a570dd7e10f3aed82d0"};
+var db=null;
+try{ if(!firebase.apps.length)firebase.initializeApp(firebaseConfig); db=firebase.database(); }catch(e){ db=null; }
+
+var SHOPNAME={enya:'本店',marco:'マルコ'};
+var DOW='日月火水木金土';
+var LS_BY='shiire_by', LS_KEY='shiire_gemini_key', LS_MODEL='shiire_gemini_model';
+var DEF_MODEL='gemini-3.6-flash';
+var TESS_URL='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+
+var state={shop:'marco', view:'input', mode:'text', rows:[], items:{}, sups:[], month:null, monthData:{}, src:'text'};
+
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function goHome(){try{if(window.parent&&window.parent!==window&&typeof window.parent.switchMode==='function'){window.parent.switchMode('shift');return}}catch(e){}location.href='./'}
+function segActive(id,attr,val){document.querySelectorAll('#'+id+' button').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-'+attr)===val)})}
+function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function lsSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
+function yen(n){return (n==null||isNaN(n))?'—':Math.round(n).toLocaleString('ja-JP')}
+function pad(n){return (n<10?'0':'')+n}
+function todayISO(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function iso2k(s){return s.replace(/-/g,'')}
+function k2label(k){var d=new Date(+k.slice(0,4),+k.slice(4,6)-1,+k.slice(6,8));return (d.getMonth()+1)+'/'+d.getDate()+'（'+DOW[d.getDay()]+'）'}
+function itemKey(name){return String(name).replace(/[.#$\[\]\/]/g,'_').trim()}
+function num(v){if(v===''||v==null)return null;var n=parseFloat(String(v).normalize('NFKC').replace(/[,，円¥\s]/g,''));return isNaN(n)?null:n}
+
+// ===== 単価の基準（g は 1kgあたり、ml は 1Lあたり。それ以外は1単位あたり） =====
+function priceBase(unit){
+  if(unit==='g')return {label:'円/kg',f:0.001};
+  if(unit==='ml')return {label:'円/L',f:0.001};
+  return {label:unit?'円/'+unit:'円/単位',f:1};
+}
+function calcAmt(qty,unit,price){if(qty==null||price==null)return null;return Math.round(qty*price*priceBase(unit).f)}
+
+// ===== 文字の読み取り（1行に1品） =====
+var UNIT_MAP={'kg':'kg','キロ':'kg','g':'g','グラム':'g','ml':'ml','l':'L','リットル':'L','個':'個','こ':'個','コ':'個','ケ':'個','本':'本','袋':'袋','ふくろ':'袋','フクロ':'袋','p':'袋',
+  '箱':'箱','はこ':'箱','ハコ':'箱','ケース':'ケース','cs':'ケース','c/s':'ケース','パック':'パック','pc':'パック','束':'束','たば':'束','タバ':'束','把':'束',
+  '枚':'枚','缶':'缶','尾':'尾','匹':'尾','玉':'玉','丁':'丁','株':'株','房':'房','切':'切','本入':'本','台':'台','杯':'杯','瓶':'本','ボトル':'本'};
+var UNIT_RE='kg|キロ|グラム|リットル|ml|c\\/s|cs|g|l|個|こ|コ|ケ|本入|本|袋|ふくろ|フクロ|箱|はこ|ハコ|ケース|パック|pc|p|束|たば|タバ|把|枚|缶|尾|匹|玉|丁|株|房|切|台|杯|瓶|ボトル';
+var LINE_RE=new RegExp('^(.*?[^\\d\\s.,、・:：xX×*＊-][^\\d]*?)[\\s、,・.。:：xX×*-]*(\\d+(?:\\.\\d+)?)\\s*('+UNIT_RE+')?(?![a-zA-Z])(.*)$','i');
+
+function parseText(text,baseISO){
+  var base=baseISO?new Date(baseISO+'T00:00:00'):new Date();
+  var curKey=iso2k(baseISO||todayISO());
+  var rows=[],skipped=[];
+  String(text||'').normalize('NFKC').split(/\r?\n/).forEach(function(raw){
+    var line=raw.replace(/^[\s\-・*•‐—–_|>]+/,'').replace(/[|]+$/,'').trim();
+    if(!line)return;
+    // 年つきの日付（2026年11月10日、2026/11/10）→ その日の仕入れにする
+    var ym=line.match(/^(20\d{2})\s*[年\/\-.]\s*(\d{1,2})\s*[月\/\-.]\s*(\d{1,2})\s*日?[\s.。、]*/);
+    if(ym&&+ym[2]>=1&&+ym[2]<=12&&+ym[3]>=1&&+ym[3]<=31){
+      curKey=ym[1]+pad(+ym[2])+pad(+ym[3]);
+      line=line.slice(ym[0].length).trim();
+      if(!line)return;
+    }
+    // 先頭の日付（11/10、11月10日）
+    var dm=line.match(/^(\d{1,2})\s*[\/月]\s*(\d{1,2})\s*日?[\s.。、]*/);
+    if(dm){
+      var mo=+dm[1],da=+dm[2];
+      if(mo>=1&&mo<=12&&da>=1&&da<=31){
+        var y=base.getFullYear();
+        if(mo>base.getMonth()+2)y--;        // 1月に「12/28」と書いたら去年
+        else if(mo<base.getMonth()-9)y++;   // 12月に「1/3」と書いたら来年
+        curKey=y+pad(mo)+pad(da);
+        line=line.slice(dm[0].length).trim();
+        if(!line)return;
+      }
+    }
+    var m=line.match(LINE_RE);
+    if(!m||!m[1].trim()){skipped.push(raw.trim());return}
+    var name=m[1].replace(/[\s、,・.。:：xX×*_-]+$/,'').trim();
+    // 合計・消費税などの行は品物にしない
+    if(/^(合計|小計|総計|計|消費税|税|税込|税抜|請求|御請求|お買上)/.test(name.replace(/\s/g,''))){skipped.push(raw.trim());return}
+    var qty=parseFloat(m[2]);
+    var u=(m[3]||'');var unit=UNIT_MAP[u]||UNIT_MAP[u.toLowerCase()]||'';
+    var rest=(m[4]||'').trim();
+    var price=null,amt=null,sup='';
+    var pm=rest.match(/(?:@|単価|単)\s*(\d+(?:\.\d+)?)/);
+    if(pm){price=parseFloat(pm[1]);rest=rest.replace(pm[0],' ')}
+    var am=rest.match(/(?:計|金額|¥)\s*(\d[\d,]*)|(\d[\d,]*)\s*円/);
+    if(am){amt=parseFloat((am[1]||am[2]).replace(/,/g,''));rest=rest.replace(am[0],' ')}
+    rest=rest.replace(/[\/\s、,・()（）_|\-—=~]+/g,' ').trim();
+    if(rest&&!/\d/.test(rest))sup=rest;
+    if(!unit&&/[kK]g/.test(line))unit='kg';
+    rows.push({date:curKey,name:name,qty:qty,unit:unit,sup:sup,price:price,amt:amt});
+  });
+  return {rows:rows,skipped:skipped};
+}
+
+// ===== 画面切り替え =====
+function setView(v){
+  state.view=v;segActive('viewSeg','v',v);
+  $('v-input').hidden=v!=='input';$('v-list').hidden=v!=='list';
+  if(v==='list')loadMonth();
+}
+function setMode(m){
+  state.mode=m;segActive('modeSeg','m',m);
+  $('m-text').hidden=m!=='text';$('m-photo').hidden=m!=='photo';
+  updateEngineTag();
+}
+
+// ===== 確認表 =====
+function toTable(srcId,src){
+  var res=parseText($(srcId).value,$('fDate').value||todayISO());
+  if(!res.rows.length&&!res.skipped.length){alert('読み取る文字がありません。');return}
+  var defSup=$('fSup').value.trim();
+  var selKey=iso2k($('fDate').value||todayISO());
+  res.rows.forEach(function(r){
+    if(!r.sup)r.sup=defSup;
+    var mem=state.items[itemKey(r.name)];
+    if(mem){
+      if(!r.unit&&mem.unit)r.unit=mem.unit;
+      if(!r.sup&&mem.sup)r.sup=mem.sup;
+      if(r.price==null&&r.amt==null&&mem.price!=null&&(mem.unit||'')===(r.unit||''))r.price=mem.price;
+    }
+    if(r.amt==null)r.amt=calcAmt(r.qty,r.unit,r.price);
+    r.auto=r.price!=null;
+    r.date=r.date||selKey;
+  });
+  state.rows=state.rows.concat(res.rows);
+  state.src=src;
+  // 日付が書いてあれば、上の「仕入れた日」もそれに合わせる
+  var dates=res.rows.map(function(r){return r.date}).filter(function(k){return k!==selKey});
+  if(dates.length){var k=dates[0];$('fDate').value=k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)}
+  renderTable(res.skipped);
+  $('saveMsg').innerHTML='';
+  $('confirmCard').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function addRow(){state.rows.push({date:iso2k($('fDate').value||todayISO()),name:'',qty:null,unit:'',sup:$('fSup').value.trim(),price:null,amt:null,auto:false});renderTable()}
+function delRow(i){state.rows.splice(i,1);renderTable()}
+function renderTable(skipped){
+  $('confirmCard').hidden=!state.rows.length&&!(skipped&&skipped.length);
+  var h='<div class="tr h"><span>品名</span><span>数量</span><span>単位</span><span>仕入先</span><span>単価</span><span>金額（円）</span><span></span></div>';
+  state.rows.forEach(function(r,i){
+    var pb=priceBase(r.unit);
+    var bad=!r.name||r.qty==null;
+    h+='<div class="tr'+(bad?' bad':'')+'" data-i="'+i+'">'+
+      '<div class="c-name" data-ph="品名"><input class="inp'+(r.name?'':' need')+'" list="dlItem" value="'+esc(r.name)+'" oninput="setCell('+i+',\'name\',this.value)" onchange="fillFromMemory('+i+')"></div>'+
+      '<div data-ph="数量"><input class="inp'+(r.qty==null?' need':'')+'" inputmode="decimal" value="'+(r.qty==null?'':r.qty)+'" oninput="setCell('+i+',\'qty\',this.value)"></div>'+
+      '<div data-ph="単位"><input class="inp" list="dlUnit" value="'+esc(r.unit)+'" oninput="setCell('+i+',\'unit\',this.value)"></div>'+
+      '<div class="c-sup" data-ph="仕入先"><input class="inp" list="dlSup" value="'+esc(r.sup)+'" oninput="setCell('+i+',\'sup\',this.value)"></div>'+
+      '<div data-ph="単価"><input class="inp" inputmode="decimal" value="'+(r.price==null?'':r.price)+'" oninput="setCell('+i+',\'price\',this.value)"><div class="plabel" id="pl'+i+'">'+pb.label+'</div></div>'+
+      '<div data-ph="金額"><input class="inp" id="am'+i+'" inputmode="numeric" value="'+(r.amt==null?'':r.amt)+'" oninput="setCell('+i+',\'amt\',this.value)"></div>'+
+      '<button class="x" type="button" onclick="delRow('+i+')" aria-label="この行を消す">✕</button>'+
+    '</div>';
+  });
+  $('tbl').innerHTML=h;
+  if(skipped!==undefined)$('skipBox').innerHTML=skipped&&skipped.length?'<div class="skip">⚠ 表にできなかった行：'+skipped.map(esc).join('　/　')+'<br>必要なら「＋ 1行ふやす」で入れてください。</div>':'';
+  updateSum();
+}
+function setCell(i,k,v){
+  var r=state.rows[i];if(!r)return;
+  if(k==='qty'||k==='price'||k==='amt')r[k]=num(v);else r[k]=v.trim();
+  if(k==='amt'){r.auto=false}
+  if((k==='qty'||k==='price'||k==='unit')&&r.price!=null&&(r.auto||r.amt==null||k==='price')){
+    r.amt=calcAmt(r.qty,r.unit,r.price);r.auto=true;var el=$('am'+i);if(el)el.value=r.amt==null?'':r.amt;
+  }
+  if(k==='unit'){var pl=$('pl'+i);if(pl)pl.textContent=priceBase(r.unit).label}
+  var tr=document.querySelector('.tr[data-i="'+i+'"]');
+  if(tr){tr.classList.toggle('bad',!r.name||r.qty==null)}
+  updateSum();
+}
+function fillFromMemory(i){
+  var r=state.rows[i],mem=r&&state.items[itemKey(r.name)];if(!mem)return;
+  var ch=false;
+  if(!r.unit&&mem.unit){r.unit=mem.unit;ch=true}
+  if(!r.sup&&mem.sup){r.sup=mem.sup;ch=true}
+  if(r.price==null&&mem.price!=null&&(mem.unit||'')===(r.unit||'')){r.price=mem.price;r.amt=calcAmt(r.qty,r.unit,r.price);r.auto=true;ch=true}
+  if(ch)renderTable();
+}
+function updateSum(){var s=0;state.rows.forEach(function(r){if(r.amt!=null)s+=r.amt});$('sumAmt').textContent=yen(s)}
+
+// ===== 保存 =====
+function saveRows(){
+  if(!db){alert('通信できません。電波を確認してください。');return}
+  var rows=state.rows.filter(function(r){return r.name||r.qty!=null||r.amt!=null});
+  if(!rows.length){alert('保存する行がありません。');return}
+  var bad=rows.filter(function(r){return !r.name||r.qty==null});
+  if(bad.length){alert('品名か数量が空いている行があります（赤い枠）。入れるか、✕で消してください。');return}
+  var by=$('fBy').value.trim();
+  if(!by){alert('記入した人の名前を入れてください。');$('fBy').focus();return}
+  lsSet(LS_BY,by);
+  var up={},now=Date.now(),selKey=iso2k($('fDate').value||todayISO());
+  rows.forEach(function(r){
+    var k=/^\d{8}$/.test(r.date)?r.date:selKey;
+    var id=db.ref('shiire/'+state.shop+'/'+k).push().key;
+    up['shiire/'+state.shop+'/'+k+'/'+id]={name:r.name,qty:r.qty,unit:r.unit||'',sup:r.sup||'',price:r.price,amt:r.amt,by:by,src:state.src,at:now};
+    up['shiire_items/'+state.shop+'/'+itemKey(r.name)]={name:r.name,unit:r.unit||'',sup:r.sup||'',price:r.price,at:now};
+  });
+  $('saveBtn').disabled=true;
+  db.ref().update(up).then(function(){
+    rows.forEach(function(r){state.items[itemKey(r.name)]={name:r.name,unit:r.unit||'',sup:r.sup||'',price:r.price,at:now}});
+    refreshLists();
+    var sum=rows.reduce(function(s,r){return s+(r.amt||0)},0);
+    $('saveMsg').innerHTML='<div class="msg ok">✅ '+rows.length+'品（'+yen(sum)+'円）を保存しました。</div>';
+    state.rows=[];renderTable([]);$('confirmCard').hidden=true;
+    $('txtIn').value='';$('ocrText').value='';$('fDate').value=todayISO();$('photoBox').hidden=true;$('fPhoto').value='';
+    state.monthData={};
+  }).catch(function(e){
+    $('saveMsg').innerHTML='<div class="msg ng">保存できませんでした：'+esc(e&&e.message||e)+'</div>';
+  }).then(function(){$('saveBtn').disabled=false});
+}
+
+// ===== 品名・仕入先の記憶（候補に出す） =====
+function loadItems(){
+  if(!db)return;
+  db.ref('shiire_items/'+state.shop).once('value').then(function(s){state.items=s.val()||{};refreshLists()}).catch(function(){});
+}
+function refreshLists(){
+  var names=[],sups={};
+  Object.keys(state.items).forEach(function(k){var it=state.items[k];if(!it)return;names.push(it.name);if(it.sup)sups[it.sup]=1});
+  $('dlItem').innerHTML=names.sort().map(function(n){return '<option value="'+esc(n)+'">'}).join('');
+  state.sups=Object.keys(sups).sort();
+  $('dlSup').innerHTML=state.sups.map(function(n){return '<option value="'+esc(n)+'">'}).join('');
+}
+
+// ===== 写真の読み取り =====
+function updateEngineTag(){
+  var ai=!!lsGet(LS_KEY);var t=$('engineTag');
+  t.textContent=ai?'AIで読み取り（手書きOK）':'端末内の読み取り（印刷の文字向け）';
+  t.className='engine'+(ai?' ai':'');
+}
+function setProg(p,txt){$('prog').hidden=p==null;$('progBar').style.width=Math.round((p||0)*100)+'%';$('progTxt').textContent=txt||''}
+
+function onPhoto(inp){
+  var f=inp.files&&inp.files[0];if(!f)return;
+  var url=URL.createObjectURL(f);
+  $('photoImg').src=url;$('photoBox').hidden=false;$('ocrText').value='';
+  setProg(0.02,'写真を準備しています…');
+  loadImage(url).then(function(img){
+    return lsGet(LS_KEY)?readByGemini(img):readByTesseract(img);
+  }).then(function(text){
+    $('ocrText').value=text.trim();
+    setProg(null,'');
+    if(text.trim())toTable('ocrText','photo');
+    else $('progTxt').textContent='文字が見つかりませんでした。右の欄に手で入れてください。';
+  }).catch(function(e){
+    setProg(null,'');
+    $('progTxt').textContent='読み取れませんでした（'+(e&&e.message||e)+'）。右の欄に手で入れてください。';
+  });
+}
+function loadImage(url){return new Promise(function(ok,ng){var im=new Image();im.onload=function(){ok(im)};im.onerror=function(){ng(new Error('写真を開けません'))};im.src=url})}
+function toCanvas(img,maxW){
+  var s=Math.min(1,maxW/Math.max(img.naturalWidth,img.naturalHeight));
+  var c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c;
+}
+// 影や紙の色むらを消すため、周りの明るさと比べて白黒にする
+function binarize(c){
+  var w=c.width,h=c.height,ctx=c.getContext('2d'),id=ctx.getImageData(0,0,w,h),d=id.data;
+  var g=new Float32Array(w*h),I=new Float64Array((w+1)*(h+1));
+  for(var i=0;i<w*h;i++)g[i]=d[i*4]*0.299+d[i*4+1]*0.587+d[i*4+2]*0.114;
+  for(var y=0;y<h;y++){var s=0;for(var x=0;x<w;x++){s+=g[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+s}}
+  var r=Math.max(8,Math.round(w/24));
+  for(y=0;y<h;y++)for(x=0;x<w;x++){
+    var x0=Math.max(0,x-r),x1=Math.min(w,x+r+1),y0=Math.max(0,y-r),y1=Math.min(h,y+r+1);
+    var m=(I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0])/((x1-x0)*(y1-y0));
+    var v=g[y*w+x]<m*0.85?0:255,p=(y*w+x)*4;d[p]=d[p+1]=d[p+2]=v;d[p+3]=255;
+  }
+  ctx.putImageData(id,0,0);return c;
+}
+var tessWorker=null;
+function loadScript(src){return new Promise(function(ok,ng){var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=function(){ng(new Error('読み取りの部品を読み込めません。電波を確認してください'))};document.head.appendChild(s)})}
+function readByTesseract(img){
+  var p=window.Tesseract?Promise.resolve():loadScript(TESS_URL);
+  return p.then(function(){
+    if(tessWorker)return tessWorker;
+    setProg(0.05,'読み取りの準備中…（初回は1分ほどかかります）');
+    return Tesseract.createWorker('jpn',1,{logger:function(m){
+      if(m.status==='recognizing text')setProg(0.3+m.progress*0.7,'読み取り中… '+Math.round(m.progress*100)+'%');
+      else if(m.progress!=null)setProg(0.05+m.progress*0.25,'読み取りの準備中…');
+    }}).then(function(w){return w.setParameters({tessedit_pageseg_mode:'6'}).then(function(){tessWorker=w;return w})});
+  }).then(function(w){
+    var c=binarize(toCanvas(img,1600));
+    return w.recognize(c);
+  }).then(function(r){
+    // 文字の間に入る余分な空白を詰める（数字と単位の間は1つ残す）
+    return r.data.text.split('\n').map(function(l){return l.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g,'$1').trim()}).join('\n');
+  });
+}
+function readByGemini(img){
+  setProg(0.3,'AIで読み取り中…');
+  var c=toCanvas(img,1600),b64=c.toDataURL('image/jpeg',0.85).split(',')[1];
+  var model=lsGet(LS_MODEL)||DEF_MODEL;
+  var prompt='これは飲食店の仕入れメモ、または納品書の写真です。書かれている仕入れ品を、1行に1品ずつ書き出してください。\n'+
+    '形式：「品名 数量単位」。単価が書いてあれば後ろに「@単価」、金額が書いてあれば「金額円」、仕入先が書いてあれば最後に仕入先名。\n'+
+    '日付が書いてあれば最初の行に「11/10」の形で書いてください。\n'+
+    '読めない文字は推測せず「?」にしてください。説明や前置きは書かず、品目の行だけを出してください。';
+  return fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
+    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':lsGet(LS_KEY)},
+    body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:'image/jpeg',data:b64}}]}]})
+  }).then(function(res){return res.json().then(function(j){
+    if(!res.ok)throw new Error((j&&j.error&&j.error.message)||('エラー '+res.status));
+    var parts=(((j.candidates||[])[0]||{}).content||{}).parts||[];
+    setProg(1,'');
+    return parts.map(function(p){return p.text||''}).join('').replace(/```[a-z]*\n?|```/g,'');
+  })});
+}
+
+// ===== 読み取り設定（管理者がこの端末だけに設定） =====
+function openSettings(){
+  var k=lsGet(LS_KEY);
+  $('setSheet').innerHTML='<h2 style="font-size:16px;font-weight:900">⚙ 写真の読み取り設定</h2>'+
+    '<div class="lead" style="margin-top:6px">ふだんは端末内で読み取ります（印刷された納品書向け。手書きはほぼ読めません）。<br>'+
+    'Google の Gemini APIキーを入れると、この端末だけ手書きも読めるAI読み取りになります。キーはこの端末の中だけに保存され、WCSAのデータには残りません。</div>'+
+    '<label class="f" style="margin-top:8px">Gemini APIキー<input class="inp" id="sKey" type="password" value="'+esc(k)+'" placeholder="空なら端末内の読み取り" autocomplete="off"></label>'+
+    '<label class="f" style="margin-top:10px">モデル名（ふつうは変えない）<input class="inp" id="sModel" value="'+esc(lsGet(LS_MODEL)||DEF_MODEL)+'"></label>'+
+    '<div class="btns"><button class="btn sub" type="button" onclick="closeSettings()">閉じる</button><span class="spacer"></span>'+
+    (k?'<button class="btn sub" type="button" onclick="lsSet(LS_KEY,\'\');closeSettings()">キーを消す</button>':'')+
+    '<button class="btn pri" type="button" onclick="lsSet(LS_KEY,$(\'sKey\').value.trim());lsSet(LS_MODEL,$(\'sModel\').value.trim()===DEF_MODEL?\'\':$(\'sModel\').value.trim());closeSettings()">保存</button></div>';
+  $('setModal').hidden=false;
+}
+function closeSettings(){$('setModal').hidden=true;updateEngineTag()}
+
+// ===== 一覧 =====
+function monthKey(){var m=state.month;return m.y+pad(m.m)}
+function moveMonth(d){var m=state.month;m.m+=d;if(m.m<1){m.m=12;m.y--}if(m.m>12){m.m=1;m.y++}loadMonth()}
+function loadMonth(){
+  var mk=monthKey();$('monLabel').textContent=state.month.y+'年'+state.month.m+'月';
+  if(state.monthData[mk]){renderList();return}
+  $('days').innerHTML='<div class="card empty">読み込み中…</div>';$('monSum').innerHTML='';
+  if(!db){$('days').innerHTML='<div class="card empty">通信できません。電波を確認してください。</div>';return}
+  db.ref('shiire/'+state.shop).orderByKey().startAt(mk+'01').endAt(mk+'31').once('value').then(function(s){
+    state.monthData[mk]=s.val()||{};renderList();
+  }).catch(function(e){$('days').innerHTML='<div class="card empty">読み込めませんでした：'+esc(e&&e.message||e)+'</div>'});
+}
+function monthItems(){
+  var all=state.monthData[monthKey()]||{},list=[];
+  Object.keys(all).forEach(function(k){var day=all[k]||{};Object.keys(day).forEach(function(id){var r=day[id];if(r)list.push({k:k,id:id,r:r})})});
+  list.sort(function(a,b){return a.k<b.k?1:a.k>b.k?-1:(a.r.at||0)-(b.r.at||0)});
+  return list;
+}
+function renderList(){
+  var all=monthItems(),q=($('q').value||'').trim().toLowerCase();
+  // 月のまとめ（探す前の全件で計算）
+  var tot=0,noAmt=0,bySup={};
+  all.forEach(function(x){var a=x.r.amt;if(a==null){noAmt++;return}tot+=a;var s=x.r.sup||'（仕入先なし）';bySup[s]=(bySup[s]||0)+a});
+  var sups=Object.keys(bySup).sort(function(a,b){return bySup[b]-bySup[a]}),mx=sups.length?bySup[sups[0]]:1;
+  var h='<div class="kpi"><span class="big">'+yen(tot)+'<small style="font-size:14px">円</small></span><span class="s">'+all.length+'品'+(noAmt?'・うち金額なし '+noAmt+'品':'')+'</span></div>';
+  if(sups.length)h+='<div class="sups">'+sups.map(function(s){return '<div class="sup"><span class="nm">'+esc(s)+'</span><span class="bar"><i style="width:'+(bySup[s]/mx*100)+'%"></i></span><span class="v">'+yen(bySup[s])+'円</span></div>'}).join('')+'</div>';
+  $('monSum').innerHTML=h;
+  var list=q?all.filter(function(x){return (x.r.name+' '+(x.r.sup||'')).toLowerCase().indexOf(q)>=0}):all;
+  if(!list.length){$('days').innerHTML='<div class="card empty">'+(all.length?'当てはまる仕入れがありません。':'この月の仕入れはまだありません。')+'</div>';return}
+  var byDay={},order=[];
+  list.forEach(function(x){if(!byDay[x.k]){byDay[x.k]=[];order.push(x.k)}byDay[x.k].push(x)});
+  $('days').innerHTML=order.map(function(k){
+    var g=byDay[k],ds=g.reduce(function(s,x){return s+(x.r.amt||0)},0);
+    return '<div class="day"><div class="dh"><span>'+k2label(k)+'</span><span>'+yen(ds)+'円</span></div>'+
+      g.map(function(x){var r=x.r,pb=priceBase(r.unit);
+        return '<div class="it" onclick="openEdit(\''+x.k+'\',\''+x.id+'\')"><span class="nm">'+esc(r.name)+'</span>'+
+          '<span class="a">'+(r.amt==null?'—':yen(r.amt)+'円')+'<small>'+(r.price!=null?yen(r.price)+pb.label:'')+'</small></span>'+
+          '<span class="q">'+esc(r.qty)+esc(r.unit||'')+(r.sup?'・'+esc(r.sup):'')+'・'+esc(r.by||'')+(r.src==='photo'?'・📷':'')+'</span></div>'}).join('')+
+      '</div>';
+  }).join('');
+}
+
+// ===== 修正・削除 =====
+var editing=null;
+function openEdit(k,id){
+  var r=((state.monthData[monthKey()]||{})[k]||{})[id];if(!r)return;
+  editing={k:k,id:id};
+  $('editSheet').innerHTML='<h2 style="font-size:16px;font-weight:900">✏️ 仕入れを直す</h2>'+
+    '<div class="grid2">'+
+      '<label class="f full">品名<input class="inp" id="eName" list="dlItem" value="'+esc(r.name)+'"></label>'+
+      '<label class="f">数量<input class="inp" id="eQty" inputmode="decimal" value="'+(r.qty==null?'':r.qty)+'"></label>'+
+      '<label class="f">単位<input class="inp" id="eUnit" list="dlUnit" value="'+esc(r.unit||'')+'"></label>'+
+      '<label class="f full">仕入先<input class="inp" id="eSup" list="dlSup" value="'+esc(r.sup||'')+'"></label>'+
+      '<label class="f">単価（<span id="ePl">'+priceBase(r.unit).label+'</span>）<input class="inp" id="ePrice" inputmode="decimal" value="'+(r.price==null?'':r.price)+'"></label>'+
+      '<label class="f">金額（円）<input class="inp" id="eAmt" inputmode="numeric" value="'+(r.amt==null?'':r.amt)+'"></label>'+
+      '<label class="f full">仕入れた日<input class="inp" id="eDate" type="date" value="'+k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)+'"></label>'+
+    '</div>'+
+    '<div class="note" style="margin-top:6px">単価を変えると金額を計算し直します。</div>'+
+    '<div class="btns"><button class="btn sub" type="button" style="color:var(--ng)" onclick="delEdit()">🗑 消す</button><span class="spacer"></span>'+
+    '<button class="btn sub" type="button" onclick="closeEdit()">やめる</button><button class="btn ok" type="button" onclick="saveEdit()">保存</button></div>';
+  ['eQty','eUnit','ePrice'].forEach(function(id){$(id).addEventListener('input',function(){
+    var u=$('eUnit').value.trim(),p=num($('ePrice').value),q=num($('eQty').value);$('ePl').textContent=priceBase(u).label;
+    if(p!=null&&q!=null)$('eAmt').value=calcAmt(q,u,p);
+  })});
+  $('editModal').hidden=false;
+}
+function closeEdit(){$('editModal').hidden=true;editing=null}
+function saveEdit(){
+  if(!editing||!db)return;
+  var name=$('eName').value.trim(),qty=num($('eQty').value);
+  if(!name||qty==null){alert('品名と数量を入れてください。');return}
+  var old=state.monthData[monthKey()][editing.k][editing.id];
+  var nk=iso2k($('eDate').value||'');if(!/^\d{8}$/.test(nk))nk=editing.k;
+  var rec={name:name,qty:qty,unit:$('eUnit').value.trim(),sup:$('eSup').value.trim(),price:num($('ePrice').value),amt:num($('eAmt').value),by:old.by||'',src:old.src||'',at:old.at||Date.now(),editedAt:Date.now()};
+  var up={};
+  if(nk!==editing.k)up['shiire/'+state.shop+'/'+editing.k+'/'+editing.id]=null;
+  up['shiire/'+state.shop+'/'+nk+'/'+editing.id]=rec;
+  db.ref().update(up).then(function(){state.monthData={};closeEdit();loadMonth()}).catch(function(e){alert('保存できませんでした：'+(e&&e.message||e))});
+}
+function delEdit(){
+  if(!editing||!db)return;
+  var r=state.monthData[monthKey()][editing.k][editing.id];
+  if(!confirm('「'+r.name+' '+r.qty+(r.unit||'')+'」を仕入帳から消します。元に戻せません。よろしいですか？'))return;
+  db.ref('shiire/'+state.shop+'/'+editing.k+'/'+editing.id).remove().then(function(){state.monthData={};closeEdit();loadMonth()}).catch(function(e){alert('消せませんでした：'+(e&&e.message||e))});
+}
+
+// ===== CSV（月ごと・Excelで開ける形） =====
+function downloadCsv(){
+  var list=monthItems().slice().reverse();
+  if(!list.length){alert('この月の仕入れはありません。');return}
+  var cell=function(v){v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  var lines=[['日付','品名','数量','単位','仕入先','単価','単価の基準','金額','記入者','入力方法'].join(',')];
+  list.forEach(function(x){var r=x.r;
+    lines.push([x.k.slice(0,4)+'/'+x.k.slice(4,6)+'/'+x.k.slice(6,8),r.name,r.qty,r.unit,r.sup,r.price,r.price!=null?priceBase(r.unit).label:'',r.amt,r.by,r.src==='photo'?'写真':'文字'].map(cell).join(','));
+  });
+  var blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='仕入帳_'+SHOPNAME[state.shop]+'_'+monthKey()+'.csv';
+  document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
+}
+
+// ===== 起動 =====
+function boot(){
+  var q=new URLSearchParams(location.search),s=q.get('shop');
+  if(s==='enya'||s==='marco')state.shop=s;
+  $('shopTag').textContent=SHOPNAME[state.shop];
+  if(state.shop==='enya')$('shopTag').style.background='#b07d00';
+  $('fDate').value=todayISO();
+  $('fBy').value=lsGet(LS_BY);
+  var d=new Date();state.month={y:d.getFullYear(),m:d.getMonth()+1};
+  setView('input');setMode('text');
+  loadItems();
+}
+if(typeof module!=='undefined')module.exports={parseText:parseText,calcAmt:calcAmt,priceBase:priceBase};
+else boot();
+</script>
+</body>
+</html>
