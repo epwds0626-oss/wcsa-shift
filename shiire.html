@@ -73,6 +73,16 @@ textarea.inp{min-height:150px;resize:vertical;line-height:1.7}
 .tr .inp{padding:7px 8px;font-size:15px}
 .tr .x{border:none;background:var(--surface2);color:var(--text3);width:36px;height:36px;border-radius:8px;font-size:16px;cursor:pointer}
 .plabel{font-size:10.5px;color:var(--text3);font-weight:700;text-align:right;margin-top:-2px}
+.plabel .src{display:inline-block;margin-left:4px;padding:0 5px;border-radius:5px;font-size:10px}
+.plabel .src.t{background:var(--ok-bg);color:var(--ok)}
+.plabel .src.p{background:var(--surface3);color:var(--text2)}
+.pr{display:grid;grid-template-columns:2fr .8fr 1.1fr 1.4fr auto;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid var(--surface3)}
+.pr.h{font-size:11.5px;font-weight:800;color:var(--text2);border-top:none;background:var(--surface2)}
+.pr .n{font-weight:800}.pr .v{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.pr .d{font-size:11px;color:var(--text3)}
+.pr .e{border:1px solid var(--border);background:var(--surface2);border-radius:8px;height:32px;padding:0 10px;font-size:12px;font-weight:800;cursor:pointer}
+@media(max-width:640px){.pr{grid-template-columns:1fr auto}.pr.h{display:none}.pr .u,.pr .s{font-size:12px;color:var(--text2)}}
+.lock{background:var(--warn-bg);color:var(--warn);border-radius:9px;padding:8px 10px;font-size:12.5px;font-weight:700}
 .tr.bad .inp.need{border-color:var(--ng);background:#fff6f2}
 @media(max-width:640px){
   .tr.h{display:none}
@@ -129,6 +139,7 @@ textarea.inp{min-height:150px;resize:vertical;line-height:1.7}
       <div class="seg" id="viewSeg">
         <button data-v="input" type="button" onclick="setView('input')">入力</button>
         <button data-v="list" type="button" onclick="setView('list')">一覧</button>
+        <button data-v="price" type="button" onclick="setView('price')">単価表</button>
       </div>
     </div>
   </div>
@@ -199,6 +210,25 @@ textarea.inp{min-height:150px;resize:vertical;line-height:1.7}
       <div id="saveMsg" style="margin-top:12px"></div>
     </div>
 
+    <!-- ===== 単価表 ===== -->
+    <div id="v-price" hidden>
+      <div class="card">
+        <h2>💴 単価表</h2>
+        <div class="lead">ここに登録した単価が、入力のときに自動で入ります。登録がない品は、前回保存したときの単価が入ります。g の品は1kgあたり、ml の品は1Lあたりの単価で登録します。</div>
+        <div id="priceLock"></div>
+        <div id="priceAdd" hidden>
+          <div class="ex">まとめて登録：1行に1品。<code>品名 単位 単価 仕入先</code> の順に書きます（仕入先は省略可）。<br>
+            例：<code>玉ねぎ 個 60 三和</code>　<code>じゃがいも kg 400 三和</code>　<code>生タコ kg 2800</code><br>
+            Excelやスプレッドシートの4列（品名・単位・単価・仕入先）をそのまま貼り付けても読めます。同じ品名は新しい単価で上書きします。</div>
+          <textarea class="inp" id="priceIn" style="min-height:110px" placeholder="玉ねぎ 個 60 三和&#10;じゃがいも kg 400 三和"></textarea>
+          <div class="btns"><button class="btn pri" type="button" onclick="previewPrices()">⬇ 確認する</button></div>
+          <div id="pricePrev"></div>
+        </div>
+      </div>
+      <input class="inp" id="pq" type="search" placeholder="🔍 品名・仕入先で探す" style="margin-top:12px" oninput="renderPrices()">
+      <div class="day" id="priceList" style="margin-top:12px"></div>
+    </div>
+
     <!-- ===== 一覧 ===== -->
     <div id="v-list" hidden>
       <div class="card">
@@ -233,7 +263,7 @@ var LS_BY='shiire_by', LS_KEY='shiire_gemini_key', LS_MODEL='shiire_gemini_model
 var DEF_MODEL='gemini-3.6-flash';
 var TESS_URL='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 
-var state={shop:'marco', view:'input', mode:'text', rows:[], items:{}, sups:[], month:null, monthData:{}, src:'text'};
+var state={shop:'marco', view:'input', mode:'text', rows:[], items:{}, prices:{}, sups:[], month:null, monthData:{}, src:'text'};
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -315,8 +345,9 @@ function parseText(text,baseISO){
 // ===== 画面切り替え =====
 function setView(v){
   state.view=v;segActive('viewSeg','v',v);
-  $('v-input').hidden=v!=='input';$('v-list').hidden=v!=='list';
+  $('v-input').hidden=v!=='input';$('v-list').hidden=v!=='list';$('v-price').hidden=v!=='price';
   if(v==='list')loadMonth();
+  if(v==='price')renderPrices();
 }
 function setMode(m){
   state.mode=m;segActive('modeSeg','m',m);
@@ -332,12 +363,9 @@ function toTable(srcId,src){
   var selKey=iso2k($('fDate').value||todayISO());
   res.rows.forEach(function(r){
     if(!r.sup)r.sup=defSup;
-    var mem=state.items[itemKey(r.name)];
-    if(mem){
-      if(!r.unit&&mem.unit)r.unit=mem.unit;
-      if(!r.sup&&mem.sup)r.sup=mem.sup;
-      if(r.price==null&&r.amt==null&&mem.price!=null&&(mem.unit||'')===(r.unit||''))r.price=mem.price;
-    }
+    // 金額が書いてある行は、その金額を正とするので単価は自動で入れない
+    if(r.price==null&&r.amt==null)applyLookup(r);
+    else{var hit=lookupPrice(r.name,r.unit);if(hit){if(!r.unit&&hit.unit)r.unit=hit.unit;if(!r.sup&&hit.sup)r.sup=hit.sup}}
     if(r.amt==null)r.amt=calcAmt(r.qty,r.unit,r.price);
     r.auto=r.price!=null;
     r.date=r.date||selKey;
@@ -351,7 +379,7 @@ function toTable(srcId,src){
   $('saveMsg').innerHTML='';
   $('confirmCard').scrollIntoView({behavior:'smooth',block:'start'});
 }
-function addRow(){state.rows.push({date:iso2k($('fDate').value||todayISO()),name:'',qty:null,unit:'',sup:$('fSup').value.trim(),price:null,amt:null,auto:false});renderTable()}
+function addRow(){state.rows.push({date:iso2k($('fDate').value||todayISO()),name:'',qty:null,unit:'',sup:$('fSup').value.trim(),price:null,amt:null,auto:false,priceFrom:''});renderTable()}
 function delRow(i){state.rows.splice(i,1);renderTable()}
 function renderTable(skipped){
   $('confirmCard').hidden=!state.rows.length&&!(skipped&&skipped.length);
@@ -362,9 +390,9 @@ function renderTable(skipped){
     h+='<div class="tr'+(bad?' bad':'')+'" data-i="'+i+'">'+
       '<div class="c-name" data-ph="品名"><input class="inp'+(r.name?'':' need')+'" list="dlItem" value="'+esc(r.name)+'" oninput="setCell('+i+',\'name\',this.value)" onchange="fillFromMemory('+i+')"></div>'+
       '<div data-ph="数量"><input class="inp'+(r.qty==null?' need':'')+'" inputmode="decimal" value="'+(r.qty==null?'':r.qty)+'" oninput="setCell('+i+',\'qty\',this.value)"></div>'+
-      '<div data-ph="単位"><input class="inp" list="dlUnit" value="'+esc(r.unit)+'" oninput="setCell('+i+',\'unit\',this.value)"></div>'+
+      '<div data-ph="単位"><input class="inp" list="dlUnit" value="'+esc(r.unit)+'" oninput="setCell('+i+',\'unit\',this.value)" onchange="fillFromMemory('+i+')"></div>'+
       '<div class="c-sup" data-ph="仕入先"><input class="inp" list="dlSup" value="'+esc(r.sup)+'" oninput="setCell('+i+',\'sup\',this.value)"></div>'+
-      '<div data-ph="単価"><input class="inp" inputmode="decimal" value="'+(r.price==null?'':r.price)+'" oninput="setCell('+i+',\'price\',this.value)"><div class="plabel" id="pl'+i+'">'+pb.label+'</div></div>'+
+      '<div data-ph="単価"><input class="inp" id="pr'+i+'" inputmode="decimal" value="'+(r.price==null?'':r.price)+'" oninput="setCell('+i+',\'price\',this.value)"><div class="plabel" id="pl'+i+'">'+plabelHTML(r)+'</div></div>'+
       '<div data-ph="金額"><input class="inp" id="am'+i+'" inputmode="numeric" value="'+(r.amt==null?'':r.amt)+'" oninput="setCell('+i+',\'amt\',this.value)"></div>'+
       '<button class="x" type="button" onclick="delRow('+i+')" aria-label="この行を消す">✕</button>'+
     '</div>';
@@ -377,21 +405,63 @@ function setCell(i,k,v){
   var r=state.rows[i];if(!r)return;
   if(k==='qty'||k==='price'||k==='amt')r[k]=num(v);else r[k]=v.trim();
   if(k==='amt'){r.auto=false}
+  if(k==='price')r.priceFrom='';   // 手で直した単価は「単価表・前回」の印を外す
   if((k==='qty'||k==='price'||k==='unit')&&r.price!=null&&(r.auto||r.amt==null||k==='price')){
     r.amt=calcAmt(r.qty,r.unit,r.price);r.auto=true;var el=$('am'+i);if(el)el.value=r.amt==null?'':r.amt;
   }
-  if(k==='unit'){var pl=$('pl'+i);if(pl)pl.textContent=priceBase(r.unit).label}
+  // 単価を消したら、単価から計算した金額も消す（古い金額が残らないように）
+  if(k==='price'&&r.price==null&&r.auto){r.amt=null;r.auto=false;var ea=$('am'+i);if(ea)ea.value=''}
+  if(k==='unit'||k==='price'){var pl=$('pl'+i);if(pl)pl.innerHTML=plabelHTML(r)}
   var tr=document.querySelector('.tr[data-i="'+i+'"]');
   if(tr){tr.classList.toggle('bad',!r.name||r.qty==null)}
   updateSum();
 }
+// 品名か単位を変えたとき：単価が空か自動で入れたものなら、入れ直す
 function fillFromMemory(i){
-  var r=state.rows[i],mem=r&&state.items[itemKey(r.name)];if(!mem)return;
-  var ch=false;
-  if(!r.unit&&mem.unit){r.unit=mem.unit;ch=true}
-  if(!r.sup&&mem.sup){r.sup=mem.sup;ch=true}
-  if(r.price==null&&mem.price!=null&&(mem.unit||'')===(r.unit||'')){r.price=mem.price;r.amt=calcAmt(r.qty,r.unit,r.price);r.auto=true;ch=true}
-  if(ch)renderTable();
+  var r=state.rows[i];if(!r)return;
+  if(r.price!=null&&!r.priceFrom)return;           // 手で入れた単価はそのまま
+  if(r.amt!=null&&!r.auto)return;                   // 手で入れた金額もそのまま
+  var before=JSON.stringify([r.unit,r.sup,r.price,r.amt]);
+  if(r.priceFrom){r.price=null;r.priceFrom=''}
+  applyLookup(r);
+  r.amt=r.price!=null?calcAmt(r.qty,r.unit,r.price):null;r.auto=r.price!=null;
+  if(JSON.stringify([r.unit,r.sup,r.price,r.amt])!==before)renderTable();
+}
+
+// ===== 単価を探す（①単価表 → ②前回保存した単価） =====
+function normName(s){
+  return String(s||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase()
+    .replace(/[\u30a1-\u30f6]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60)});  // カタカナ→ひらがな
+}
+function unitGroup(u){u=String(u||'');if(u==='g'||u==='kg')return 'kg';if(u==='ml'||u==='L')return 'L';return u}
+function findIn(map,name){
+  if(!map)return null;var n=normName(name);if(!n)return null;
+  var ks=Object.keys(map);
+  for(var i=0;i<ks.length;i++){var e=map[ks[i]];if(e&&e.name&&normName(e.name)===n)return e}
+  return null;
+}
+function lookupPrice(name,unit){
+  var srcs=[[state.prices,'単価表'],[state.items,'前回']];
+  for(var i=0;i<srcs.length;i++){
+    var e=findIn(srcs[i][0],name);
+    if(!e||e.price==null)continue;
+    // 単位が合うときだけ使う（g と kg、ml と L は同じ扱い。単価はどちらも1kg・1Lあたり）
+    if(unit&&e.unit&&unitGroup(unit)!==unitGroup(e.unit))continue;
+    return {price:e.price,unit:e.unit||'',sup:e.sup||'',from:srcs[i][1]};
+  }
+  return null;
+}
+function applyLookup(r){
+  var hit=lookupPrice(r.name,r.unit);if(!hit)return false;
+  if(!r.unit&&hit.unit)r.unit=hit.unit;
+  if(!r.sup&&hit.sup)r.sup=hit.sup;
+  if(r.price==null){r.price=hit.price;r.priceFrom=hit.from}
+  return true;
+}
+function plabelHTML(r){
+  var t=priceBase(r.unit).label;
+  if(r.priceFrom)t+='<span class="src '+(r.priceFrom==='単価表'?'t':'p')+'">'+r.priceFrom+'</span>';
+  return t;
 }
 function updateSum(){var s=0;state.rows.forEach(function(r){if(r.amt!=null)s+=r.amt});$('sumAmt').textContent=yen(s)}
 
@@ -430,10 +500,145 @@ function saveRows(){
 function loadItems(){
   if(!db)return;
   db.ref('shiire_items/'+state.shop).once('value').then(function(s){state.items=s.val()||{};refreshLists()}).catch(function(){});
+  db.ref('shiire_prices/'+state.shop).once('value').then(function(s){state.prices=s.val()||{};refreshLists();if(state.view==='price')renderPrices();seedPrices()}).catch(function(){});
+}
+
+// ===== 単価表の初期データ【追加 R8.11.30】 =====
+// マルコ宛て請求書（2025年11月〜2026年2月分）の、品ごとに一番新しい単価。仕入先は本店。
+// 最初に1回だけ登録する（shiire_prices_seeded/{shop} に印を付けるので、消した品が勝手に戻ることはない）
+var SEED_PRICES={marco:[["玉ねぎ","個",80],["にんじん","本",60],["赤パプリカ","個",380],["黄色パプリカ","個",380],["ジャガイモ","個",35],["レモン","個",100],["紫キャベツ","個",350],["かぼちゃ","個",550],["にんにく","ネット",800],["カリフローレ","kg",1400],["鮮魚","kg",2500],["ハマグリ","kg",1400],["生マダコ","kg",2600],["バナメイエビ","ケース",2300],["ヤリイカ","ケース",1600],["釜揚げシラス","kg",4500],["アラ","kg",200],["生シラコ","kg",5000],["リンゴジュース","本",330],["フルーティス","",900],["ペーパータオル","",100],["レジロール","",300],["エンボスローブ","",1300],["生クリーム","",1500],["ミニトマト","パック",280],["トマト","ケース",2500],["サラダ菜","株",150],["パセリ","kg",5000],["レンコンB品","kg",500],["マイクロハーブ","パック",1600],["しらす","kg",4600],["塩","",800],["ブロッコリー","個",200],["うに","枚",12500],["セロリ","株",600],["赤カブ","個",200],["ミント","パック",350],["マツイカ","kg",950],["ホタルイカ","kg",5000],["牛乳","",200]]};
+function seedPrices(){
+  var list=SEED_PRICES[state.shop];if(!db||!list)return;
+  db.ref('shiire_prices_seeded/'+state.shop).once('value').then(function(f){
+    if(f.val())return;
+    var up={},now=Date.now();
+    list.forEach(function(x){
+      if(findIn(state.prices,x[0]))return;   // 先に手で登録した品はそのまま
+      up['shiire_prices/'+state.shop+'/'+itemKey(x[0])]={name:x[0],unit:x[1],price:x[2],sup:'本店',at:now};
+    });
+    up['shiire_prices_seeded/'+state.shop]=now;
+    return db.ref().update(up).then(function(){
+      Object.keys(up).forEach(function(p){if(p.indexOf('shiire_prices/')===0)state.prices[p.split('/').pop()]=up[p]});
+      refreshLists();if(state.view==='price')renderPrices();
+    });
+  }).catch(function(){});
+}
+
+// ===== 単価表（見るのは全員、変えるのはWCSAの管理者ログイン中だけ） =====
+var priceKeys=[];
+function isAdmin(){try{return !!(window.parent&&window.parent!==window&&window.parent.adminUnlocked)}catch(e){return false}}
+function renderPrices(){
+  var adm=isAdmin();
+  $('priceLock').innerHTML=adm?'':'<div class="lock">🔒 単価表を変えるには、WCSAの管理者ログインをしてから開いてください。</div>';
+  $('priceAdd').hidden=!adm;
+  var q=normName($('pq').value||'');
+  var list=Object.keys(state.prices).map(function(k){return {k:k,e:state.prices[k]}}).filter(function(x){return x.e&&x.e.name})
+    .filter(function(x){return !q||normName(x.e.name+(x.e.sup||'')).indexOf(q)>=0})
+    .sort(function(a,b){return a.e.name.localeCompare(b.e.name,'ja')});
+  priceKeys=list.map(function(x){return x.k});
+  if(!list.length){$('priceList').innerHTML='<div class="empty">'+(Object.keys(state.prices).length?'当てはまる品がありません。':'まだ単価が登録されていません。')+'</div>';return}
+  $('priceList').innerHTML='<div class="pr h"><span>品名</span><span>単位</span><span style="text-align:right">単価</span><span>仕入先</span><span></span></div>'+
+    list.map(function(x,idx){var e=x.e,d=e.at?new Date(e.at):null;
+      return '<div class="pr"><span><span class="n">'+esc(e.name)+'</span>'+(d?'<div class="d">'+(d.getMonth()+1)+'/'+d.getDate()+' 更新</div>':'')+'</span>'+
+        '<span class="u">'+esc(e.unit||'')+'</span><span class="v">'+yen(e.price)+'<small style="font-size:11px;color:var(--text3)"> '+priceBase(e.unit).label+'</small></span>'+
+        '<span class="s">'+esc(e.sup||'')+'</span>'+
+        (adm?'<button class="e" type="button" onclick="openPriceEdit(priceKeys['+idx+'])">直す</button>':'<span></span>')+'</div>'}).join('');
+}
+var PUNIT=new RegExp('^('+UNIT_RE+')$','i');
+function normUnit(u){u=String(u||'').trim();if(!u)return '';return UNIT_MAP[u]||UNIT_MAP[u.toLowerCase()]||u}
+function parsePriceLines(text){
+  var ok=[],ng=[];
+  String(text||'').normalize('NFKC').split(/\r?\n/).forEach(function(raw){
+    var line=raw.trim();if(!line)return;
+    var name='',unit='',price=null,sup='';
+    var cols=line.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(function(c){return c.replace(/^"|"$/g,'').trim()});
+    if(cols.length>=3){
+      // 表の貼り付け：品名・単位・単価・仕入先（単価と単位が逆でも読む）
+      name=cols[0];
+      if(num(cols[2])!=null&&num(cols[1])==null){unit=cols[1];price=num(cols[2])}
+      else if(num(cols[1])!=null){price=num(cols[1]);unit=cols[2]}
+      sup=cols[3]||'';
+    }else{
+      var t=line.split(/\s+/);
+      // 「品名 単位 単価 仕入先」または「品名 単価 単位 仕入先」、単価に「円」「円/kg」が付いていてもよい
+      for(var i=1;i<t.length;i++){
+        var m=t[i].match(/^(\d[\d,]*(?:\.\d+)?)円?(?:\/(.+))?$/);
+        if(m){
+          price=num(m[1]);name=t.slice(0,i).join(' ');
+          if(m[2])unit=m[2];
+          else if(i>1&&PUNIT.test(t[i-1])&&i-1>0){unit=t[i-1];name=t.slice(0,i-1).join(' ')}
+          var rest=t.slice(i+1);
+          if(!unit&&rest.length&&PUNIT.test(rest[0]))unit=rest.shift();
+          sup=rest.join(' ');
+          break;
+        }
+      }
+    }
+    unit=normUnit(unit);
+    if(!name||price==null||/^(品名|商品名|品目)$/.test(name)){if(!/^(品名|商品名|品目)/.test(name))ng.push(raw.trim());return}
+    ok.push({name:name,unit:unit,price:price,sup:sup});
+  });
+  return {ok:ok,ng:ng};
+}
+var pendingPrices=[];
+function previewPrices(){
+  var r=parsePriceLines($('priceIn').value);pendingPrices=r.ok;
+  if(!r.ok.length&&!r.ng.length){$('pricePrev').innerHTML='';return}
+  $('pricePrev').innerHTML='<div class="day" style="margin-top:10px">'+
+    r.ok.map(function(e){var old=findIn(state.prices,e.name);
+      return '<div class="pr"><span class="n">'+esc(e.name)+(old?'<div class="d">上書き（今 '+yen(old.price)+priceBase(old.unit).label+'）</div>':'<div class="d">新しく登録</div>')+'</span><span class="u">'+esc(e.unit)+'</span><span class="v">'+yen(e.price)+'<small style="font-size:11px;color:var(--text3)"> '+priceBase(e.unit).label+'</small></span><span class="s">'+esc(e.sup)+'</span><span></span></div>'}).join('')+'</div>'+
+    (r.ng.length?'<div class="skip">⚠ 読めなかった行：'+r.ng.map(esc).join('　/　')+'</div>':'')+
+    (r.ok.length?'<div class="btns"><button class="btn ok" type="button" style="flex:1" onclick="savePrices()">💾 '+r.ok.length+'品を単価表に登録する</button></div>':'');
+}
+function savePrices(){
+  if(!isAdmin()){alert('管理者ログイン中だけ登録できます。');return}
+  if(!db||!pendingPrices.length)return;
+  var up={},now=Date.now();
+  pendingPrices.forEach(function(e){
+    var old=findIn(state.prices,e.name),key=null;
+    Object.keys(state.prices).forEach(function(k){if(state.prices[k]===old)key=k});
+    key=key||itemKey(e.name);
+    up['shiire_prices/'+state.shop+'/'+key]={name:e.name,unit:e.unit,price:e.price,sup:e.sup,at:now};
+  });
+  db.ref().update(up).then(function(){
+    Object.keys(up).forEach(function(p){state.prices[p.split('/').pop()]=up[p]});
+    pendingPrices=[];$('priceIn').value='';$('pricePrev').innerHTML='<div class="msg ok" style="margin-top:10px">✅ 単価表に登録しました。</div>';
+    refreshLists();renderPrices();
+  }).catch(function(e){alert('登録できませんでした：'+(e&&e.message||e))});
+}
+var editingPrice=null;
+function openPriceEdit(k){
+  var e=state.prices[k];if(!e||!isAdmin())return;editingPrice=k;
+  $('editSheet').innerHTML='<h2 style="font-size:16px;font-weight:900">💴 単価を直す</h2>'+
+    '<div class="grid2">'+
+      '<label class="f full">品名<input class="inp" id="pName" value="'+esc(e.name)+'"></label>'+
+      '<label class="f">単位<input class="inp" id="pUnit" list="dlUnit" value="'+esc(e.unit||'')+'"></label>'+
+      '<label class="f">単価（<span id="pPl">'+priceBase(e.unit).label+'</span>）<input class="inp" id="pPrice" inputmode="decimal" value="'+(e.price==null?'':e.price)+'"></label>'+
+      '<label class="f full">仕入先<input class="inp" id="pSup" list="dlSup" value="'+esc(e.sup||'')+'"></label>'+
+    '</div>'+
+    '<div class="btns"><button class="btn sub" type="button" style="color:var(--ng)" onclick="delPrice()">🗑 消す</button><span class="spacer"></span>'+
+    '<button class="btn sub" type="button" onclick="closeEdit()">やめる</button><button class="btn ok" type="button" onclick="savePriceEdit()">保存</button></div>';
+  $('pUnit').addEventListener('input',function(){$('pPl').textContent=priceBase(normUnit(this.value)).label});
+  $('editModal').hidden=false;
+}
+function savePriceEdit(){
+  var k=editingPrice;if(!k||!db||!isAdmin())return;
+  var name=$('pName').value.trim(),price=num($('pPrice').value);
+  if(!name||price==null){alert('品名と単価を入れてください。');return}
+  var rec={name:name,unit:normUnit($('pUnit').value),price:price,sup:$('pSup').value.trim(),at:Date.now()};
+  db.ref('shiire_prices/'+state.shop+'/'+k).set(rec).then(function(){state.prices[k]=rec;editingPrice=null;closeEdit();refreshLists();renderPrices()})
+    .catch(function(e){alert('保存できませんでした：'+(e&&e.message||e))});
+}
+function delPrice(){
+  var k=editingPrice,e=state.prices[k];if(!k||!db||!isAdmin())return;
+  if(!confirm('「'+e.name+'」を単価表から消します。元に戻せません。よろしいですか？'))return;
+  db.ref('shiire_prices/'+state.shop+'/'+k).remove().then(function(){delete state.prices[k];editingPrice=null;closeEdit();refreshLists();renderPrices()})
+    .catch(function(er){alert('消せませんでした：'+(er&&er.message||er))});
 }
 function refreshLists(){
   var names=[],sups={};
-  Object.keys(state.items).forEach(function(k){var it=state.items[k];if(!it)return;names.push(it.name);if(it.sup)sups[it.sup]=1});
+  var seen={};
+  [state.prices,state.items].forEach(function(map){Object.keys(map).forEach(function(k){var it=map[k];if(!it||!it.name)return;if(!seen[it.name]){seen[it.name]=1;names.push(it.name)}if(it.sup)sups[it.sup]=1})});
   $('dlItem').innerHTML=names.sort().map(function(n){return '<option value="'+esc(n)+'">'}).join('');
   state.sups=Object.keys(sups).sort();
   $('dlSup').innerHTML=state.sups.map(function(n){return '<option value="'+esc(n)+'">'}).join('');
@@ -603,7 +808,7 @@ function openEdit(k,id){
   })});
   $('editModal').hidden=false;
 }
-function closeEdit(){$('editModal').hidden=true;editing=null}
+function closeEdit(){$('editModal').hidden=true;editing=null;editingPrice=null}
 function saveEdit(){
   if(!editing||!db)return;
   var name=$('eName').value.trim(),qty=num($('eQty').value);
@@ -649,7 +854,7 @@ function boot(){
   setView('input');setMode('text');
   loadItems();
 }
-if(typeof module!=='undefined')module.exports={parseText:parseText,calcAmt:calcAmt,priceBase:priceBase};
+if(typeof module!=='undefined')module.exports={parseText:parseText,calcAmt:calcAmt,priceBase:priceBase,parsePriceLines:parsePriceLines,lookupPrice:lookupPrice,normName:normName,state:state};
 else boot();
 </script>
 </body>
