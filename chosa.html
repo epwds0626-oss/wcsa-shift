@@ -17,6 +17,9 @@
       chosa/posts/{id}  … 投稿本体（文字・小さい写真1枚・審査・精算）
       chosa/photos/{id} … 料理写真（dishes[]）と領収書（receipt）。開いたときだけ読む
       chosa_cfg/pw/kasumi … 佳澄のパスワード（SHA-256）
+  ・Musubuチャットへ自動共有【追加 R8.12.01】：投稿すると、本店・マルコ両方のMusubuチャットに要約と料理写真1枚を流す（店長日報と同じ形式）。
+      stock/{enya|marco}/chat/{key} = {id,user,text,time,ts,_r,pinned,src:'chosa',media:[{type,data}]}
+      会計金額・精算額・領収書はチャットに出さない。投稿には chatKeys:{enya,marco} を残す。
 -->
 <style>
 :root{
@@ -399,9 +402,10 @@ async function submitPost(){
       notice:F.notice.trim(),goodService:F.goodService.trim(),badService:F.badService.trim(),adopt:F.adopt.trim(),
       thumb:thumb,photoCount:F.dishes.length,agreeFree:true,agreePhoto:true,createdAt:Date.now()};
     await db.ref('chosa/photos/'+ref.key).set({dishes:F.dishes,receipt:F.receipt});
-    await ref.set(post);
+    var w={};post.chatKeys=chatWrites(w,post);w['chosa/posts/'+ref.key]=post;
+    await db.ref().update(w);   // 投稿とMusubuチャットへの共有を同時に保存
     state.form=null;try{localStorage.removeItem(DRAFT_KEY)}catch(e){}
-    toast('投稿しました。ありがとうございます');
+    toast('投稿しました。Musubuチャットにも流れました');
     setView('list');
   }catch(e){
     $('errs').innerHTML='<div class="errs">送信できませんでした。電波を確認して、もう一度「投稿する」を押してください。入力は消えていません。</div>';
@@ -409,6 +413,38 @@ async function submitPost(){
 }
 function shrinkDataURL(src,maxW,q){
   return new Promise(function(res){var img=new Image();img.onload=function(){var s=Math.min(1,maxW/Math.max(img.naturalWidth,img.naturalHeight));var c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q))};img.onerror=function(){res('')};img.src=src});
+}
+
+// ===== Musubuチャットへ共有 =====
+var CHAT_USER='🔎 市場調査';
+var CHAT_SHOPS=['enya','marco'];
+function cut(t,n){t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1)+'…':t}
+function chatText(p){
+  return ['🔎 市場調査｜'+p.storeName+'（'+p.area+'・'+p.genre+'）',
+    dLabel(p.visitDate)+'・'+p.author+'・'+(TARGET[p.target]||'')+'に活かす',
+    '⭐ 取り入れるべきこと：'+cut(p.adopt,120),
+    '・気づいた点：'+cut(p.notice,80),
+    '・1人あたり：'+yen(perHead(p))+'／価格帯：'+cut(p.priceBand,40),
+    '・良かったサービス：'+cut(p.goodService,50),
+    '・悪かったサービス：'+cut(p.badService,50),
+    '写真と全文は「市場調査」タブで見られます'].join('\n');
+}
+// 書き込み内容を w に足し、送り先ごとのキーを返す
+function chatWrites(w,p){
+  var d=new Date(),ks={};
+  CHAT_SHOPS.forEach(function(sh){
+    var key=db.ref('stock/'+sh+'/chat').push().key;
+    w['stock/'+sh+'/chat/'+key]={id:key,user:CHAT_USER,text:chatText(p),time:d.getHours()+':'+pad(d.getMinutes()),ts:Date.now(),_r:false,pinned:false,src:'chosa',
+      media:p.thumb?[{type:'image/jpeg',data:p.thumb}]:[]};
+    ks[sh]=key;
+  });
+  return ks;
+}
+// この機能より前の投稿などを、あとから流す（審査する3人だけ）
+async function shareNow(){
+  var p=state.posts[openId];if(!p||!state.role||p.chatKeys)return;
+  var w={};w['chosa/posts/'+openId+'/chatKeys']=chatWrites(w,p);
+  try{await db.ref().update(w);toast('本店・マルコのMusubuチャットに流しました')}catch(e){toast('流せませんでした。もう一度押してください')}
 }
 
 // ===== 詳細 =====
@@ -452,6 +488,7 @@ function renderDetail(){
     h+='</div>';
   }
   // 領収書（審査する3人だけ）
+  if(state.role&&!p.chatKeys)h+='<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="note" style="flex:1">この投稿はまだMusubuチャットに流れていません。</div><button class="btn sub" type="button" onclick="shareNow()">Musubuチャットに流す</button></div>';
   if(state.role){
     h+='<div class="card"><h2>🧾 領収書</h2>'+(ph?(ph.receipt?'<img src="'+ph.receipt+'" alt="領収書" style="max-width:100%;max-height:320px;border-radius:10px;cursor:zoom-in" onclick="zoom(this.src)">':'<div class="note">領収書の写真がありません。</div>'):'<div class="note">読み込み中…</div>')+'</div>';
     if(state.role==='boss')h+='<div style="text-align:center"><button class="btn sub" type="button" style="color:var(--red)" onclick="delPost()">この投稿を削除する</button></div>';
@@ -478,9 +515,10 @@ async function markPaid(on){
 async function delPost(){
   if(state.role!=='boss'||!openId)return;
   var p=state.posts[openId];
-  if(!confirm('「'+p.storeName+'」の投稿を削除します。写真と領収書も消え、元に戻せません。よろしいですか？'))return;
-  var id=openId;closeDetail();
-  try{await db.ref('chosa/photos/'+id).remove();await db.ref('chosa/posts/'+id).remove();delete photoCache[id];toast('削除しました')}catch(e){toast('削除できませんでした')}
+  if(!confirm('「'+p.storeName+'」の投稿を削除します。写真・領収書と、Musubuチャットに流したお知らせも消え、元に戻せません。よろしいですか？'))return;
+  var id=openId,ks=p.chatKeys||{};closeDetail();
+  try{var w={};Object.keys(ks).forEach(function(sh){w['stock/'+sh+'/chat/'+ks[sh]]=null});w['chosa/photos/'+id]=null;w['chosa/posts/'+id]=null;
+    await db.ref().update(w);delete photoCache[id];toast('削除しました')}catch(e){toast('削除できませんでした')}
 }
 
 // ===== 審査・精算 =====
