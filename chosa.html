@@ -11,8 +11,9 @@
   スタッフが競合店・気になる飲食店で見つけた気づきを共有するページ。
   ・投稿は任意。勤務ではない（会社の指示で行くものではない）。勤務時間外に自分の意思で行ったものだけを投稿する。
   ・投稿は全項目必須。いちばん大事なのは「取り入れるべきこと」。
-  ・社長・店長・佳澄の3人全員が「採用」にした投稿だけ、会計（税込）の30%を研修費として精算する（1円未満切り捨て）。
-  ・社長＝WCSAの管理者ログイン。店長＝店長日報と同じ店長用パスワード（本店・マルコどちらでも可）。佳澄＝このページで社長が設定するパスワード。
+  ・社長・本店店長・圷店長・佳澄の4人全員が「採用」にした投稿だけ、会計（税込）の30%を研修費として精算する（1円未満切り捨て）。【R8.12.01 圷店長を追加して4人に】
+  ・社長＝WCSAの管理者ログイン。本店店長＝本店の店長用パスワード、圷店長＝マルコの店長用パスワード（どちらも店長日報と同じ）。佳澄＝このページで社長が設定するパスワード。
+  ・以前「店長」欄にマルコの店長用パスワードで記録された審査は、圷店長の審査として扱う（votesOf）。支払い済みの投稿は、そのまま支払い済みとして扱う。
   ・データ：
       chosa/posts/{id}  … 投稿本体（文字・小さい写真1枚・審査・精算）
       chosa/photos/{id} … 料理写真（dishes[]）と領収書（receipt）。開いたときだけ読む
@@ -119,7 +120,8 @@ textarea.inp{min-height:76px;resize:vertical;line-height:1.55}
 .dt dd{min-width:0;word-break:break-word;white-space:pre-wrap}
 .gal{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .gal img{height:180px;border-radius:10px;flex-shrink:0;cursor:zoom-in}
-.vrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.vrow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:480px){.vrow{grid-template-columns:repeat(2,1fr)}}
 .vbox{border:1.5px solid var(--border);border-radius:11px;padding:8px;text-align:center;background:var(--surface)}
 .vbox .r{font-size:12px;font-weight:800;color:var(--text2)}
 .vbox .v{font-size:15px;font-weight:900;margin-top:2px}
@@ -171,13 +173,14 @@ var ACCOUNT='研修費';          // 勘定科目
 var MAX_DISH=4;                // 料理写真は1〜4枚
 var MIN_ADOPT=20;              // 「取り入れるべきこと」は20文字以上
 var TARGET={enya:'本店',marco:'マルコ',both:'両方'};
-var ROLES=[['boss','社長'],['mgr','店長'],['kasumi','佳澄']];
+var ROLES=[['boss','社長'],['mgr','本店店長'],['akutsu','圷店長'],['kasumi','佳澄']];
+var ROLE_SHOP={mgr:'enya',akutsu:'marco'};   // 店長はそれぞれの店の店長用パスワードでログイン
 // 店長用パスワードの初期値（店長日報 nippo.html と同じ。日報で設定し直したものが優先される）
 var MGR_DEFAULT={enya:'facef4c87297971d6f26912024251dd471bc6108130bd8c9b68961771062189a',marco:'43ade537d84ddd05b335e5cca69cca964a88125ff522215bbc962f626f6bfdd8'};
 var DOW='日月火水木金土';
 var DRAFT_KEY='chosa_draft';
 
-var state={view:'list', filter:'all', q:'', posts:{}, loaded:false, staff:[], form:null, saving:false, role:null, mgrShop:null, picking:null};
+var state={view:'list', filter:'all', q:'', posts:{}, loaded:false, staff:[], form:null, saving:false, role:null, picking:null};
 
 // ===== ユーティリティ =====
 function $(id){return document.getElementById(id)}
@@ -197,10 +200,17 @@ function payOf(p){return Math.floor((+p.total||0)*RATE)}     // 精算額（1円
 function perHead(p){return p.people>0?Math.round(p.total/p.people):0}
 
 // 状態：審査中 → 採用（支払い待ち）→ 支払い済み ／ 1人でも見送りなら 見送り
+// 審査の記録を読む。以前「店長」欄に入ったマルコ店長の審査は、圷店長の審査として扱う
+function votesOf(p){
+  var v=Object.assign({},p.votes||{});
+  if(v.mgr&&v.mgr.by==='マルコ店長'){if(!v.akutsu)v.akutsu=v.mgr;delete v.mgr}
+  return v;
+}
 function statusOf(p){
-  var v=p.votes||{};
+  if(p.paid)return 'done';   // 支払い済みは、そのとき決まったとおり
+  var v=votesOf(p);
   if(ROLES.some(function(r){return v[r[0]]&&v[r[0]].v==='ng'}))return 'ng';
-  if(ROLES.every(function(r){return v[r[0]]&&v[r[0]].v==='ok'}))return p.paid?'done':'pay';
+  if(ROLES.every(function(r){return v[r[0]]&&v[r[0]].v==='ok'}))return 'pay';
   return 'wait';
 }
 var ST={
@@ -209,13 +219,14 @@ var ST={
   done:{lb:'採用・支払い済み',icon:'✅',c:'var(--s-done)',cb:'var(--s-done-bg)'},
   ng:{lb:'今回は見送り',icon:'🙏',c:'var(--s-ng)',cb:'var(--s-ng-bg)'}
 };
-function votesHTML(p){var v=p.votes||{};return '<span class="votes" title="社長・店長・佳澄の審査">'+ROLES.map(function(r){var x=v[r[0]];return '<i class="'+(x?x.v:'')+'"></i>'}).join('')+'</span>'}
+function votesHTML(p){var v=votesOf(p);return '<span class="votes" title="社長・本店店長・圷店長・佳澄の審査">'+ROLES.map(function(r){var x=v[r[0]];return '<i class="'+(x?x.v:'')+'"></i>'}).join('')+'</span>'}
 
 // ===== 起動 =====
 function boot(){
   segActive('viewSeg','view',state.view);
   state.role=sessionStorage.getItem('chosa_role')||null;
-  state.mgrShop=sessionStorage.getItem('chosa_mgr_shop')||null;
+  if(state.role==='mgr'&&sessionStorage.getItem('chosa_mgr_shop')==='marco'){state.role='akutsu';sessionStorage.setItem('chosa_role','akutsu')}   // 以前マルコのパスワードで入った人は圷店長
+  sessionStorage.removeItem('chosa_mgr_shop');
   if(state.role==='boss'&&!isAdmin())state.role=null;
   if(!db){$('main').innerHTML='<div class="card empty">通信できません。電波を確認してください。</div>';return}
   db.ref('chosa/posts').on('value',function(s){state.posts=s.val()||{};state.loaded=true;
@@ -246,7 +257,7 @@ function rulesHTML(){
     '<li>① <span class="free">任意</span> 投稿は<b>任意</b>です。<b>勤務ではありません。</b>会社から行くよう指示することはなく、行かなくても評価には関係しません。</li>'+
     '<li>② 勤務時間外に、<b>自分の意思で</b>行ったお店だけを投稿してください。</li>'+
     '<li>③ 投稿は<b>すべての欄を埋めて</b>ください。いちばん大事なのは<b>「取り入れるべきこと」</b>です。</li>'+
-    '<li>④ 社長・店長・佳澄の<b>3人全員が「採用」</b>にした投稿は、会計（税込）の<b>30%</b>を研修費として精算します。領収書の写真が必要です。</li>'+
+    '<li>④ 社長・本店店長・圷店長・佳澄の<b>4人全員が「採用」</b>にした投稿は、会計（税込）の<b>30%</b>を研修費として精算します。領収書の写真が必要です。</li>'+
     '<li>⑤ 写真はお店のルールを守って撮ってください。ほかのお客様や店員さんの顔は写さないでください。このページの内容は社内だけで使い、SNSには出しません。</li>'+
   '</ul></div>';
 }
@@ -440,7 +451,7 @@ function chatWrites(w,p){
   });
   return ks;
 }
-// この機能より前の投稿などを、あとから流す（審査する3人だけ）
+// この機能より前の投稿などを、あとから流す（審査する4人だけ）
 async function shareNow(){
   var p=state.posts[openId];if(!p||!state.role||p.chatKeys)return;
   var w={};w['chosa/posts/'+openId+'/chatKeys']=chatWrites(w,p);
@@ -458,7 +469,7 @@ function refreshDetail(){if(openId&&!$('modal').hidden)renderDetail()}
 function zoom(src){$('zoomImg').src=src;$('zoom').hidden=false}
 function renderDetail(){
   var p=state.posts[openId];if(!p){closeDetail();return}
-  var st=statusOf(p),S=ST[st],ph=photoCache[openId],v=p.votes||{};
+  var st=statusOf(p),S=ST[st],ph=photoCache[openId],v=votesOf(p);
   var row=function(l,x){return '<dt>'+l+'</dt><dd>'+esc(x)+'</dd>'};
   var h='<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span class="tag '+esc(p.target)+'">'+esc(TARGET[p.target]||'')+'に活かす</span><span class="badge" style="--c:'+S.c+';--cb:'+S.cb+'">'+S.icon+' '+S.lb+'</span><span class="spacer"></span><button class="hbtn" type="button" onclick="closeDetail()">閉じる</button></div>';
   h+='<div class="card"><div style="font-size:20px;font-weight:900;line-height:1.3">'+esc(p.storeName)+'</div><div class="note">'+esc(p.area)+'・'+esc(p.genre)+'・'+dLabel(p.visitDate)+'・'+esc(p.author)+'</div>';
@@ -467,7 +478,7 @@ function renderDetail(){
   h+='<div class="card"><dl class="dt">'+row('人数',p.people+'人')+row('会計（税込）',yen(p.total)+'（1人あたり '+yen(perHead(p))+'）')+row('価格帯',p.priceBand)+row('注文したもの',p.ordered)+row('メニュー構成',p.menu)+row('気づいた点',p.notice)+row('良かったサービス',p.goodService)+row('悪かったサービス',p.badService)+'</dl></div>';
 
   // 審査
-  h+='<div class="card"><h2>審査（3人全員が採用で精算）</h2><div class="vrow">'+ROLES.map(function(r){var x=v[r[0]];
+  h+='<div class="card"><h2>審査（4人全員が採用で精算）</h2><div class="vrow">'+ROLES.map(function(r){var x=v[r[0]];
     return '<div class="vbox '+(x?x.v:'')+'"><div class="r">'+r[1]+'</div><div class="v">'+(x?(x.v==='ok'?'採用':'見送り'):'まだ')+'</div>'+(x?'<div class="note">'+tLabel(x.at)+(x.by?'・'+esc(x.by):'')+'</div>':'')+'</div>'}).join('')+'</div>';
   ROLES.forEach(function(r){var x=v[r[0]];if(x&&x.note)h+='<div class="note" style="margin-top:6px">💬 '+r[1]+'：'+esc(x.note)+'</div>'});
   if(state.role&&!p.paid){
@@ -487,7 +498,7 @@ function renderDetail(){
     if(state.role==='boss')h+='<div style="margin-top:8px">'+(p.paid?'<button class="btn sub" type="button" onclick="markPaid(false)">支払い済みを取り消す</button>':'<button class="btn" type="button" onclick="markPaid(true)">'+yen(payOf(p))+' を支払い済みにする</button>')+'</div>';
     h+='</div>';
   }
-  // 領収書（審査する3人だけ）
+  // 領収書（審査する4人だけ）
   if(state.role&&!p.chatKeys)h+='<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="note" style="flex:1">この投稿はまだMusubuチャットに流れていません。</div><button class="btn sub" type="button" onclick="shareNow()">Musubuチャットに流す</button></div>';
   if(state.role){
     h+='<div class="card"><h2>🧾 領収書</h2>'+(ph?(ph.receipt?'<img src="'+ph.receipt+'" alt="領収書" style="max-width:100%;max-height:320px;border-radius:10px;cursor:zoom-in" onclick="zoom(this.src)">':'<div class="note">領収書の写真がありません。</div>'):'<div class="note">読み込み中…</div>')+'</div>';
@@ -499,10 +510,11 @@ function roleName(){var r=ROLES.filter(function(x){return x[0]===state.role})[0]
 async function vote(val){
   if(!state.role||!openId)return;
   if(state.role==='boss'&&!isAdmin()){toast('WCSAの管理者ログインが切れています');return}
-  var path='chosa/posts/'+openId+'/votes/'+state.role;
+  var base='chosa/posts/'+openId+'/votes/',w={},raw=(state.posts[openId]||{}).votes||{};
+  w[base+state.role]=val===null?null:{v:val,at:Date.now(),note:($('voteNote').value||'').trim()};
+  if(state.role==='akutsu'&&raw.mgr&&raw.mgr.by==='マルコ店長')w[base+'mgr']=null;   // 古い形式の記録を置き換える
   try{
-    if(val===null)await db.ref(path).remove();
-    else await db.ref(path).set({v:val,at:Date.now(),note:($('voteNote').value||'').trim(),by:state.role==='mgr'?(state.mgrShop==='marco'?'マルコ店長':'本店店長'):''});
+    await db.ref().update(w);
     toast(val===null?'審査を取り消しました':roleName()+'の審査を記録しました');
   }catch(e){toast('保存できませんでした。もう一度押してください')}
 }
@@ -526,9 +538,9 @@ function renderReview(){
   var typed=$('rPw')?$('rPw').value:'';   // 読み直しで入力中のパスワードが消えないように
   var h='<div class="card"><h2>🔐 審査する人</h2>';
   if(state.role){
-    h+='<div class="who"><span class="me">'+roleName()+(state.role==='mgr'?'（'+(state.mgrShop==='marco'?'マルコ':'本店')+'）':'')+' としてログイン中</span><button class="btn sub" type="button" onclick="logoutRole()">ログアウト</button></div>';
+    h+='<div class="who"><span class="me">'+roleName()+' としてログイン中</span><button class="btn sub" type="button" onclick="logoutRole()">ログアウト</button></div>';
   }else{
-    h+='<div class="note" style="margin-bottom:8px">社長・店長・佳澄の3人だけが審査できます。</div><div class="seg" id="rSeg" style="margin-bottom:8px">'+ROLES.map(function(r){return '<button data-r="'+r[0]+'" type="button" onclick="pickRole(\''+r[0]+'\')">'+r[1]+'</button>'}).join('')+'</div><div id="loginBox"></div>';
+    h+='<div class="note" style="margin-bottom:8px">社長・本店店長・圷店長・佳澄の4人だけが審査できます。</div><div class="seg" id="rSeg" style="margin-bottom:8px">'+ROLES.map(function(r){return '<button data-r="'+r[0]+'" type="button" onclick="pickRole(\''+r[0]+'\')">'+r[1]+'</button>'}).join('')+'</div><div id="loginBox"></div>';
   }
   h+='</div>';
 
@@ -573,16 +585,14 @@ function pickRole(r,keep){
     if(isAdmin()){setRole('boss');return}
     box.innerHTML='<div class="note">社長は、WCSAの「管理者」でログインしてから、このページを開いてください。</div>';return;
   }
-  box.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp" id="rPw" type="password" autocomplete="current-password" placeholder="'+(r==='mgr'?'店長用パスワード（店長日報と同じ）':'佳澄のパスワード')+'" style="flex:1;min-width:180px" onkeydown="if(event.key===\'Enter\')tryLogin(\''+r+'\')"><button class="btn" type="button" onclick="tryLogin(\''+r+'\')">ログイン</button></div><div class="note" id="rErr" style="color:var(--red);margin-top:6px" hidden>パスワードが違います</div>';
+  box.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp" id="rPw" type="password" autocomplete="current-password" placeholder="'+(r==='mgr'?'本店の店長用パスワード（店長日報と同じ）':r==='akutsu'?'マルコの店長用パスワード（店長日報と同じ）':'佳澄のパスワード')+'" style="flex:1;min-width:180px" onkeydown="if(event.key===\'Enter\')tryLogin(\''+r+'\')"><button class="btn" type="button" onclick="tryLogin(\''+r+'\')">ログイン</button></div><div class="note" id="rErr" style="color:var(--red);margin-top:6px" hidden>パスワードが違います</div>';
   if(!keep)$('rPw').focus();
 }
 async function tryLogin(r){
   var v=($('rPw').value||'').trim();if(!v)return;
-  if(r==='mgr'){
-    for(var i=0,shops=['enya','marco'];i<shops.length;i++){var sh=shops[i];
-      var h=(await once('nippo_cfg/pw/'+sh))||MGR_DEFAULT[sh];
-      if(h&&await sha('nippo:'+sh+':'+v)===h){state.mgrShop=sh;sessionStorage.setItem('chosa_mgr_shop',sh);setRole('mgr');return}
-    }
+  if(ROLE_SHOP[r]){
+    var sh=ROLE_SHOP[r],h=(await once('nippo_cfg/pw/'+sh))||MGR_DEFAULT[sh];
+    if(h&&await sha('nippo:'+sh+':'+v)===h){setRole(r);return}
   }else if(r==='kasumi'){
     var hk=await once('chosa_cfg/pw/kasumi');
     if(!hk){$('rErr').textContent='まだ佳澄のパスワードが設定されていません。社長に設定してもらってください。';$('rErr').hidden=false;return}
@@ -591,7 +601,7 @@ async function tryLogin(r){
   $('rErr').textContent='パスワードが違います';$('rErr').hidden=false;
 }
 function setRole(r){state.role=r;state.picking=null;sessionStorage.setItem('chosa_role',r);toast(roleName()+'としてログインしました');renderReview()}
-function logoutRole(){state.role=null;state.picking=null;state.mgrShop=null;sessionStorage.removeItem('chosa_role');sessionStorage.removeItem('chosa_mgr_shop');renderReview()}
+function logoutRole(){state.role=null;state.picking=null;sessionStorage.removeItem('chosa_role');sessionStorage.removeItem('chosa_mgr_shop');renderReview()}
 async function setKasumiPw(){
   if(state.role!=='boss'||!isAdmin())return;
   var v=($('kPw').value||'').trim();if(v.length<4){toast('4文字以上にしてください');return}
