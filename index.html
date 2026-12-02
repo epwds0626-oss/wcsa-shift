@@ -238,9 +238,9 @@ nav{display:flex;gap:2px}
 #wi-canvas{position:absolute;inset:0;width:100%;height:100%;transition:opacity .9s ease,transform 1.2s cubic-bezier(.7,0,.3,1);}
 #wcsa-intro.ph2 #wi-canvas{opacity:0;transition:opacity .45s ease .75s;}
 .wi-load{position:absolute;left:clamp(20px,5vw,64px);bottom:clamp(20px,5vh,56px);transition:opacity .5s;}
-.wi-pct{font-size:clamp(44px,9vw,104px);font-weight:200;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;color:#fff;}
+.wi-pct{font-family:"Orbitron","Helvetica Neue",Arial,sans-serif;font-size:clamp(40px,8vw,92px);font-weight:500;letter-spacing:.02em;line-height:1;font-variant-numeric:tabular-nums;color:#e6fbff;text-shadow:0 0 18px rgba(110,231,255,.55),0 0 2px rgba(255,255,255,.9);}
 .wi-pct small{font-size:.4em;margin-left:4px;}
-.wi-loadtx{font-size:11px;letter-spacing:.4em;margin-top:10px;color:rgba(255,255,255,.8);}
+.wi-loadtx{font-size:11px;letter-spacing:.4em;margin-top:10px;color:rgba(160,225,255,.85);}
 .wi-skip{position:absolute;right:clamp(20px,5vw,64px);bottom:clamp(24px,5vh,60px);background:none;border:1px solid rgba(255,255,255,.7);color:#fff;font-size:11px;letter-spacing:.35em;padding:10px 18px 10px 22px;cursor:pointer;transition:background .2s,opacity .5s;}
 .wi-skip:hover{background:rgba(255,255,255,.15);}
 #wcsa-intro.ph2 .wi-load,#wcsa-intro.ph2 .wi-skip{opacity:0;pointer-events:none;}
@@ -6875,113 +6875,201 @@ function adminGoToday() {
   renderAdminCal();
 }
 
-// ===== 起動画面（イントロ）【R8.11.18 大胆版】宇宙の奥から点が流れ込む → 四角 → 6面がパタパタ折れて箱 → 宙返りしてロゴの角度へ =====
+// ===== 起動画面（イントロ）【R8.12.03 地球儀版】宇宙の奥から点が流れ込む → 光の地球儀（緯線・経線の格子）が回る → 計器リングと軌道リング → 点がキューブのロゴへ集まる =====
+// 四角い箱の組み立て（R8.11.18 大胆版）を、丸い地球儀に変更。未来感・宇宙感・デジタル感を強めた。終わり（ロゴ・WCSA・SKIP）は前と同じ。
 var WI = {raf:0, done:false, t0:0, p2:0, rect:null};
 function wiStart(){
   var el = document.getElementById('wcsa-intro'); if (!el) { showHomeScreen(); return; }
   var cv = document.getElementById('wi-canvas'), cx = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
   var small = window.innerWidth < 640;
-  // 面：top＝上、zf＝手前左、xr＝手前右（この3つがロゴ）、zb・xl＝奥の2面、bt＝底（最後に閉じる）
-  var FACE = {top:{rgb:[37,99,235], wa:1.00, vis:1}, zf:{rgb:[26,32,96], wa:0.42, vis:1}, xr:{rgb:[30,58,154], wa:0.68, vis:1},
-              zb:{rgb:[37,99,235], wa:0.5, vis:0}, xl:{rgb:[37,99,235], wa:0.5, vis:0}, bt:{rgb:[37,99,235], wa:0.5, vis:0}};
-  var FN = ['top','zf','xr','zb','xl','bt'], FW = [0.22,0.18,0.18,0.14,0.14,0.14];
-  var N = small ? 5200 : 9500, P = [], i;
+  var TAU = Math.PI * 2, GA = Math.PI * (3 - Math.sqrt(5));   // 黄金角（点を球面にむらなく並べる）
+  // キューブのロゴの3面（最後に点がここへ集まる）：top＝上、zf＝手前左、xr＝手前右
+  var FACE = {top:[37,99,235], zf:[26,32,96], xr:[30,58,154]}, FWA = {top:1.0, zf:0.42, xr:0.68};
+  var N = small ? 4600 : 8600, P = [], i;
   for (i = 0; i < N; i++) {
-    var r = Math.random(), k = 0, acc = FW[0]; while (r > acc && k < 5) { k++; acc += FW[k]; }
-    var u = Math.random(), w = Math.random(), edge = Math.random() < 0.13;
+    var kind = 'surf', y, rr, ph, r = Math.random();
+    if (r < 0.15) {        // 緯線（-60°・-30°・0°・30°・60°）
+      kind = 'grid'; var lat = [-60,-30,0,30,60][Math.floor(Math.random()*5)] * Math.PI / 180; y = Math.sin(lat); rr = Math.cos(lat); ph = Math.random() * TAU;
+    } else if (r < 0.27) { // 経線（30°ごと）
+      kind = 'grid'; ph = Math.floor(Math.random()*6) * Math.PI / 6; var t = Math.random() * TAU; y = Math.cos(t); rr = Math.sin(t);
+    } else {               // 球面（むらなく）
+      y = 1 - 2 * (i + 0.5) / N; rr = Math.sqrt(Math.max(0, 1 - y*y)); ph = i * GA;
+      var j = 1 + (Math.random() - 0.5) * 0.02; y *= j; rr *= j;
+    }
+    // ロゴの面と、その中の位置
+    var fr = Math.random(), f = fr < 0.4 ? 'top' : (fr < 0.7 ? 'zf' : 'xr'), u = Math.random(), w = Math.random(), edge = Math.random() < 0.13;
     if (edge) { if (Math.random() < 0.5) u = Math.random() < 0.5 ? 0 : 1; else w = Math.random() < 0.5 ? 0 : 1; }
-    // 最初は宇宙の奥（遠く）に散らばっていて、こちらへ流れ込んでくる
-    P.push({f:FN[k], u:u, w:w, sx:(Math.random()*2-1), sy:(Math.random()*2-1), sd:-2 - Math.random()*7, dl:Math.random()*0.45, ph:Math.random()*6.28, sz:0.7 + Math.random()*0.9, edge:edge});
+    P.push({k:kind, x:Math.cos(ph)*rr, y:y, z:Math.sin(ph)*rr, f:f, u:u, w:w, edge:edge,
+            sx:(Math.random()*2-1), sy:(Math.random()*2-1), sd:-2 - Math.random()*7, dl:Math.random()*0.45, sz:0.6 + Math.random()*0.9, fl:Math.random()});
   }
-  var STARS = [], NS = small ? 180 : 360;
-  for (i = 0; i < NS; i++) STARS.push({x:Math.random(), y:Math.random(), r:Math.random() < 0.08 ? 1.6 : 0.6 + Math.random()*0.7, tw:Math.random()*6.28, sp:0.6 + Math.random()*1.8});
+  // ロゴ（等角図のキューブ）上の位置を先に計算しておく
+  var IA = -Math.PI/4, IB = Math.atan(1/Math.SQRT2), ica = Math.cos(IA), isa = Math.sin(IA), icb = Math.cos(IB), isb = Math.sin(IB);
+  P.forEach(function(p){
+    var x, y, z;
+    if (p.f === 'top') { x = p.u; y = 1; z = p.w; } else if (p.f === 'zf') { x = p.u; y = 1 - p.w; z = 1; } else { x = 1; y = 1 - p.w; z = p.u; }
+    x -= .5; y -= .5; z -= .5;
+    var x1 = x*ica + z*isa, z1 = -x*isa + z*ica; p.cx = x1; p.cy = y*icb - z1*isb;
+  });
+  var STARS = [], NS = small ? 200 : 420;
+  for (i = 0; i < NS; i++) STARS.push({x:Math.random(), y:Math.random(), r:Math.random() < 0.08 ? 1.6 : 0.5 + Math.random()*0.7, tw:Math.random()*TAU, sp:0.6 + Math.random()*1.8});
+  // 軌道リング（傾いた2本）と、その上を回る光
+  var ORB = [{tx:1.15, tz:0.35, sp:0.0011, ph:0.4, rgb:'110,231,255'}, {tx:-0.75, tz:-0.55, sp:-0.0008, ph:2.6, rgb:'167,139,250'}];
+  // 計器リングのまわりに出る小さな文字
+  var HEX = '0123456789ABCDEF';
+  function hex(n){ var s=''; for (var q=0;q<n;q++) s += HEX[Math.floor(Math.random()*16)]; return s; }
+  var codeA = hex(4), codeB = hex(6), codeT = 0;
   function size(){ cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr; }
   size(); window.addEventListener('resize', size);
   WI.t0 = performance.now();
   var pctEl = document.getElementById('wi-pct');
-  // 時間割（ミリ秒）
-  var T_GATHER = 1150, T_TILT0 = 1050, T_TILT1 = 1550,
-      FOLD = {zf:[1500,1850], xr:[1650,2000], zb:[1800,2150], xl:[1950,2300], bt:[2250,2600]},
-      T_SP0 = 1700, T_SP1 = 3500, DUR = 3550;
+  var T_GATHER = 1250, DUR = 3550, T_PULSE = 3300;
   var cl = function(x){ return Math.max(0, Math.min(1, x)); };
   var ease = function(x){ x = cl(x); return 1 - Math.pow(1 - x, 3); };
   var inout = function(x){ x = cl(x); return x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2; };
-  var back = function(x){ x = cl(x); var c1 = 2.2, c3 = c1 + 1; return 1 + c3*Math.pow(x-1,3) + c1*Math.pow(x-1,2); };
-  var ISO_A = -Math.PI/4, ISO_B = Math.atan(1/Math.SQRT2), H90 = Math.PI/2;
-  var LX = -0.35, LY = 0.75, LZ = 0.56;
   function frame(t){
     var e = t - WI.t0, W = cv.width, H = cv.height;
-    var S0 = W < H ? Math.min(W * 0.92, H * 0.58) : Math.min(W * 0.6, H * 0.88), ox = W/2, oy = H/2, S = S0, k2 = 0;
+    var S0 = W < H ? Math.min(W * 0.92, H * 0.58) : Math.min(W * 0.6, H * 0.88), ox = W/2, oy = H/2, k2 = 0, ox2 = ox, oy2 = oy, S2 = S0;
     if (WI.p2) {
-      k2 = ease((t - WI.p2) / 800);
-      if (WI.rect) { var R = WI.rect; ox = W/2 + (R.cx*dpr - W/2) * k2; oy = H/2 + (R.cy*dpr - H/2) * k2; S = S0 + (R.w*dpr - S0) * k2; }
+      k2 = inout((t - WI.p2) / 850);
+      if (WI.rect) { var Rc = WI.rect; ox2 = Rc.cx*dpr; oy2 = Rc.cy*dpr; S2 = Rc.w*dpr; }
     }
-    // 宙返り：大きく1回転半しながら、ロゴの角度でピタッと止まる
-    var tl = WI.p2 ? 1 : inout((e - T_TILT0) / (T_TILT1 - T_TILT0));
-    var sp = WI.p2 ? 1 : back((e - T_SP0) / (T_SP1 - T_SP0));
-    var spl = WI.p2 ? 1 : inout((e - T_SP0) / (T_SP1 - T_SP0));
-    var a = 0.7 * (1 - tl) + (-2.9 * Math.PI) * tl * (1 - sp) + ISO_A * sp;
-    var b = H90 * (1 - tl) + (1.15 + 0.5 * Math.sin(spl * Math.PI * 1.5)) * tl * (1 - sp) + ISO_B * sp;
-    var c = 0.55 * Math.sin(spl * Math.PI) * (1 - sp * 0.0) * (1 - spl);   // ひねり
-    var ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), sc = Math.sin(c);
-    var persp = WI.p2 ? 0 : 0.55 * (1 - sp);
-    var zoom = 1 + 0.18 * Math.sin(cl((e - T_SP0) / (T_SP1 - T_SP0)) * Math.PI) * (1 - k2);   // 回る途中で手前にグッと寄る
-    var L = 110.2 / 200 * S * zoom;
-    var bob = WI.p2 ? 0 : Math.sin(e * 0.0018) * 0.06 * (1 - sp);
-    var th = {}; FN.forEach(function(f){ th[f] = FOLD[f] ? H90 * (WI.p2 ? 1 : back((e - FOLD[f][0]) / (FOLD[f][1] - FOLD[f][0]))) : 0; });
-    var rotv = function(x, y, z){ var x1 = x*ca + z*sa, z1 = -x*sa + z*ca, y2 = y*cb - z1*sb, z2 = y*sb + z1*cb; return [x1*cc - y2*sc, x1*sc + y2*cc, z2]; };
-    var light = function(n){ var v = rotv(n[0], n[1], n[2]); return 0.25 + 0.75 * Math.abs(v[0]*LX + v[1]*LY + v[2]*LZ); };
-    var sL = Math.sin(th.zf), cL = Math.cos(th.zf), sR = Math.sin(th.xr), cR = Math.cos(th.xr), sB = Math.sin(th.zb), cB = Math.cos(th.zb), sX = Math.sin(th.xl), cX = Math.cos(th.xl);
-    var ph2 = Math.PI + th.zf + th.bt, s2 = Math.sin(ph2), c2 = Math.cos(ph2);   // 底は手前の面の先にくっついて、最後に閉じる
-    var LT = {top:light([0,1,0]), zf:light([0,cL,sL]), xr:light([sR,cR,0]), zb:light([0,cB,-sB]), xl:light([-sX,cX,0]), bt:light([0,-c2,s2])};
-    // 残像（流れ星のような尾）：読み込み中は前のコマを少し残す
+    var hud = 1 - k2;                                   // 計器・星はロゴへ移るときに消える
+    var R = S0 * (W < H ? 0.25 : 0.30) * (1 + 0.04 * Math.sin(cl(e / DUR) * Math.PI));   // 地球儀の半径（縦長のスマホは計器リングが画面に収まるよう小さめ）
+    var L2 = 110.2 / 200 * S2;                          // ロゴの大きさ
+    var spin = e * 0.00055 + 1.6 * inout((e - 1500) / 1900);           // 回転（途中で一度グッと回す）
+    var tilt = 0.42 + 0.08 * Math.sin(e * 0.0007);
+    var cy0 = Math.cos(spin), sy0 = Math.sin(spin), ct = Math.cos(tilt), st0 = Math.sin(tilt);
+    var rot = function(x, y, z){ var x1 = x*cy0 + z*sy0, z1 = -x*sy0 + z*cy0; return [x1, y*ct - z1*st0, y*st0 + z1*ct]; };
+    var pct = 1 - Math.pow(1 - cl(e / DUR), 1.3), scan = ((e * 0.00055) % 1.3) - 0.15;          // 上から下へ走るスキャンの光
     cx.clearRect(0, 0, W, H);
-    var streak = !WI.p2 && e < T_GATHER + 150, gpv = function(pp){ return ease(((e - 70) / T_GATHER - pp.dl) / (1 - pp.dl)); };
-    if (streak) { cx.beginPath(); }
-    var sa0 = 1 - k2;
-    if (sa0 > 0) for (i = 0; i < STARS.length; i++) {
-      var st = STARS[i], tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(e * 0.001 * st.sp + st.tw));
-      cx.fillStyle = 'rgba(220,230,255,' + (tw * 0.5 * sa0).toFixed(3) + ')';
-      var rs = st.r * dpr; cx.fillRect(st.x * W - rs/2, st.y * H - rs/2, rs, rs);
+    cx.globalCompositeOperation = 'source-over';
+    // 星
+    if (hud > 0) for (i = 0; i < STARS.length; i++) {
+      var s0 = STARS[i], tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(e * 0.001 * s0.sp + s0.tw));
+      cx.fillStyle = 'rgba(220,230,255,' + (tw * 0.5 * hud).toFixed(3) + ')';
+      var rs = s0.r * dpr; cx.fillRect(s0.x * W - rs/2, s0.y * H - rs/2, rs, rs);
     }
-    // 組み上がった瞬間の光の輪
-    var rg = (e - T_SP1 + 150) / 700;
-    if (!WI.p2 && rg > 0 && rg < 1) {
-      cx.strokeStyle = 'rgba(160,190,255,' + (0.5 * (1 - rg)).toFixed(3) + ')'; cx.lineWidth = dpr * (3 - 2 * rg);
-      cx.beginPath(); cx.arc(ox, oy, S * (0.45 + 0.75 * ease(rg)), 0, 6.2832); cx.stroke();
+    var gAll = ease(e / T_GATHER);
+    // 地球儀のうしろの光（星雲）
+    if (hud > 0) {
+      var neb = cx.createRadialGradient(ox, oy, R * 0.2, ox, oy, R * 2.4);
+      neb.addColorStop(0, 'rgba(56,189,248,' + (0.16 * gAll * hud).toFixed(3) + ')');
+      neb.addColorStop(0.45, 'rgba(99,102,241,' + (0.08 * gAll * hud).toFixed(3) + ')');
+      neb.addColorStop(1, 'rgba(0,0,0,0)');
+      cx.fillStyle = neb; cx.fillRect(ox - R*2.4, oy - R*2.4, R*4.8, R*4.8);
     }
+    cx.globalCompositeOperation = 'lighter';           // 光が重なると明るくなる
+    // 軌道リング（奥側）
+    function orbit(front){
+      ORB.forEach(function(o){
+        var ca = Math.cos(o.tx), sa = Math.sin(o.tx), cz = Math.cos(o.tz), sz = Math.sin(o.tz), Ro = 1.42;
+        var pt = function(a){ var x = Math.cos(a)*Ro, z = Math.sin(a)*Ro, y = 0; var y1 = y*ca - z*sa, z1 = y*sa + z*ca; var x2 = x*cz - y1*sz, y2 = x*sz + y1*cz; return [x2, y2, z1]; };
+        cx.lineWidth = dpr * 1;
+        for (var q = 0; q < 96; q++) {
+          var a0 = q / 96 * TAU, p0 = pt(a0); if ((p0[2] > 0) !== front) continue;
+          var p1 = pt(a0 + TAU/96), al = (front ? 0.30 : 0.10) * gAll * hud;
+          cx.strokeStyle = 'rgba(' + o.rgb + ',' + al.toFixed(3) + ')';
+          cx.beginPath(); cx.moveTo(ox + p0[0]*R, oy - p0[1]*R); cx.lineTo(ox + p1[0]*R, oy - p1[1]*R); cx.stroke();
+        }
+        var sa1 = o.ph + e * o.sp * TAU / 2, sp1 = pt(sa1);
+        if ((sp1[2] > 0) === front && hud > 0) {   // 軌道を回る光（衛星）
+          var gx = ox + sp1[0]*R, gy = oy - sp1[1]*R, gr = cx.createRadialGradient(gx, gy, 0, gx, gy, 14*dpr);
+          gr.addColorStop(0, 'rgba(' + o.rgb + ',' + (0.95*gAll*hud).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + o.rgb + ',0)');
+          cx.fillStyle = gr; cx.fillRect(gx - 14*dpr, gy - 14*dpr, 28*dpr, 28*dpr);
+          // 通ったあとに残る光の粒
+          for (var tq = 1; tq <= 14; tq++) { var tp = pt(sa1 - o.sp * TAU / 2 * tq * 40); cx.fillStyle = 'rgba(' + o.rgb + ',' + (0.5 * (1 - tq/15) * gAll * hud).toFixed(3) + ')'; cx.fillRect(ox + tp[0]*R - dpr, oy - tp[1]*R - dpr, 2*dpr, 2*dpr); }
+        }
+      });
+    }
+    if (hud > 0) orbit(false);
+    // 点（地球儀 → ロゴ）
+    var streak = !WI.p2 && e < T_GATHER + 150;
+    if (streak) cx.beginPath();
     for (i = 0; i < N; i++) {
-      var p = P[i], x, y, z, F = FACE[p.f];
-      var hide = F.vis ? 0 : Math.max(sp > 0.98 ? 1 : 0, k2) ;
-      var fadeHidden = F.vis ? 1 : (WI.p2 ? 1 - k2 : 1 - cl((e - (T_SP1 - 250)) / 300));
-      if (fadeHidden <= 0) continue;
-      if (p.f === 'top') { x = p.u; y = 1; z = p.w; }
-      else if (p.f === 'zf') { x = p.u; y = 1 - p.w * sL; z = 1 - p.w * cL; }
-      else if (p.f === 'xr') { x = 1 - p.w * cR; y = 1 - p.w * sR; z = p.u; }
-      else if (p.f === 'zb') { x = p.u; y = 1 - p.w * sB; z = p.w * cB; }
-      else if (p.f === 'xl') { x = p.w * cX; y = 1 - p.w * sX; z = p.u; }
-      else { x = p.u; y = 1 - sL + p.w * (-Math.sin(ph2)); z = 1 - cL + p.w * (-Math.cos(ph2)); }
-      x -= .5; y -= .5; z -= .5;
-      var v = rotv(x, y, z), pf = 1 / (1 - v[2] * persp), zn = (v[2] + 0.87) / 1.74;
-      var tx = ox + v[0] * L * pf, ty = oy - (v[1] + bob) * L * pf;
-      var gth = Math.max(ease((e / T_GATHER - p.dl) / (1 - p.dl)), k2);
-      var ps = 1 / (1 - p.sd * 0.12);   // 奥（sd<0）ほど小さく中心寄り
-      var px = (p.sx * W * 0.7 * ps + W/2) * (1 - gth) + tx * gth;
-      var py = (p.sy * H * 0.7 * ps + H/2) * (1 - gth) + ty * gth;
-      if (streak && gth > 0.02 && gth < 0.97) {   // 流れ星のような尾（少し前の位置から線を引く）
-        var gp = gpv(p), qx = (p.sx * W * 0.7 * ps + W/2) * (1 - gp) + tx * gp, qy = (p.sy * H * 0.7 * ps + H/2) * (1 - gp) + ty * gp;
-        cx.moveTo(qx, qy); cx.lineTo(px, py);
+      var p = P[i], v = rot(p.x, p.y, p.z), zn = (v[2] + 1) / 2, pf = 1 / (1 - v[2] * 0.28);
+      var tx = ox + v[0] * R * pf, ty = oy - v[1] * R * pf;
+      var gth = ease((e / T_GATHER - p.dl) / (1 - p.dl));
+      var ps = 1 / (1 - p.sd * 0.12);
+      var fx = p.sx * W * 0.7 * ps + W/2, fy = p.sy * H * 0.7 * ps + H/2;
+      var px = fx * (1 - gth) + tx * gth, py = fy * (1 - gth) + ty * gth;
+      if (streak && gth > 0.02 && gth < 0.97) {   // 流れ星のような尾
+        var gp = ease(((e - 70) / T_GATHER - p.dl) / (1 - p.dl));
+        cx.moveTo(fx * (1 - gp) + tx * gp, fy * (1 - gp) + ty * gp); cx.lineTo(px, py);
       }
-      var lt = LT[p.f], shade = lt * (1 - sp) + (p.f === 'top' ? 1 : F.wa) * sp;
-      var dep = 1 - (1 - (0.4 + 0.6 * zn)) * (1 - k2) * gth;
-      var a0 = (0.25 + 0.75 * gth) * (p.edge ? 1 : shade) * dep * fadeHidden;
-      var rr = 255, gg = 255, bb = 255;
-      if (k2 > 0) { rr = Math.round(255 + (F.rgb[0] - 255) * k2); gg = Math.round(255 + (F.rgb[1] - 255) * k2); bb = Math.round(255 + (F.rgb[2] - 255) * k2); a0 = a0 * (1 - k2) + (p.edge ? 0.9 : 0.75) * k2 * fadeHidden; }
-      var s = p.sz * dpr * (p.edge ? 1.05 : 0.85) * (0.6 + 0.6 * gth + (1 - gth) * ps * 0.5) * (1 + (pf - 1) * 2.0 * gth);
-      cx.fillStyle = 'rgba(' + rr + ',' + gg + ',' + bb + ',' + a0.toFixed(3) + ')';
+      // 色：ふだんは青白、格子は水色、スキャンの光が当たった所は明るい青緑
+      var sn = (1 - v[1]) / 2, hit = Math.max(0, 1 - Math.abs(sn - scan) / 0.07) * (v[2] > -0.2 ? 1 : 0.3);
+      var rC, gC, bC, a0;
+      if (p.k === 'grid') { rC = 110; gC = 225; bC = 255; a0 = 0.20 + 0.80 * zn; }
+      else { rC = 190; gC = 215; bC = 255; a0 = 0.06 + 0.62 * zn * zn; }
+      if (hit > 0) { rC += (120 - rC) * hit; gC += (255 - gC) * hit; bC += (235 - bC) * hit; a0 = Math.min(1, a0 + 0.7 * hit); }
+      if (p.fl < 0.02 && Math.sin(e * 0.02 + p.fl * 900) > 0.92) a0 = 1;   // ときどきデータのように光る
+      a0 *= (0.25 + 0.75 * gth);
+      var s = p.sz * dpr * (p.k === 'grid' ? 1.15 : 0.9) * (0.7 + 0.5 * zn) * (0.6 + 0.4 * gth + (1 - gth) * ps * 0.5);
+      if (k2 > 0) {   // ロゴへ移る
+        var lx = ox2 + p.cx * L2, ly = oy2 - p.cy * L2, fc = FACE[p.f];
+        px += (lx - px) * k2; py += (ly - py) * k2;
+        rC += (fc[0] - rC) * k2; gC += (fc[1] - gC) * k2; bC += (fc[2] - bC) * k2;
+        a0 = a0 * (1 - k2) + (p.edge ? 0.9 : 0.75 * (p.f === 'top' ? 1 : FWA[p.f] + 0.3)) * k2;
+        s = s * (1 - k2) + dpr * (p.edge ? 1.05 : 0.85) * k2;
+      }
+      cx.fillStyle = 'rgba(' + Math.round(rC) + ',' + Math.round(gC) + ',' + Math.round(bC) + ',' + a0.toFixed(3) + ')';
       cx.fillRect(px - s/2, py - s/2, s, s);
     }
-    if (streak) { cx.strokeStyle = 'rgba(200,215,255,0.22)'; cx.lineWidth = dpr * 0.8; cx.stroke(); }
+    if (streak) { cx.strokeStyle = 'rgba(170,220,255,0.16)'; cx.lineWidth = dpr * 0.8; cx.stroke(); }
+    if (hud > 0) orbit(true);
+    // 計器リング（目盛り・進み具合・逆回りの点線・角のかぎ）
+    if (hud > 0) {
+      var ha = ease((e - 300) / 900) * hud, Rh = R * 1.62;
+      cx.lineWidth = dpr;
+      cx.strokeStyle = 'rgba(140,200,255,' + (0.22 * ha).toFixed(3) + ')';
+      cx.beginPath(); cx.arc(ox, oy, Rh, 0, TAU); cx.stroke();
+      var tr = e * 0.00012;
+      for (var q2 = 0; q2 < 120; q2++) {
+        var aa = tr + q2 / 120 * TAU, big = q2 % 10 === 0, l0 = Rh + 4*dpr, l1 = l0 + (big ? 9 : 4) * dpr;
+        var lit = q2 / 120 < pct;
+        cx.strokeStyle = lit ? 'rgba(110,231,255,' + ((big ? 0.95 : 0.6) * ha).toFixed(3) + ')' : 'rgba(140,170,220,' + ((big ? 0.35 : 0.18) * ha).toFixed(3) + ')';
+        cx.beginPath(); cx.moveTo(ox + Math.cos(aa)*l0, oy + Math.sin(aa)*l0); cx.lineTo(ox + Math.cos(aa)*l1, oy + Math.sin(aa)*l1); cx.stroke();
+      }
+      // 進み具合の弧（光る）
+      cx.save(); cx.shadowColor = 'rgba(110,231,255,0.9)'; cx.shadowBlur = 12 * dpr;
+      cx.strokeStyle = 'rgba(110,231,255,' + (0.9 * ha).toFixed(3) + ')'; cx.lineWidth = 2.2 * dpr;
+      cx.beginPath(); cx.arc(ox, oy, Rh - 6*dpr, -Math.PI/2, -Math.PI/2 + TAU * pct); cx.stroke();
+      var ea = -Math.PI/2 + TAU * pct; cx.fillStyle = 'rgba(220,250,255,' + ha.toFixed(3) + ')';
+      cx.beginPath(); cx.arc(ox + Math.cos(ea)*(Rh - 6*dpr), oy + Math.sin(ea)*(Rh - 6*dpr), 3*dpr, 0, TAU); cx.fill();
+      cx.restore();
+      // 逆回りの点線リング
+      cx.save(); cx.setLineDash([2*dpr, 7*dpr]); cx.lineDashOffset = -e * 0.03 * dpr;
+      cx.strokeStyle = 'rgba(167,139,250,' + (0.45 * ha).toFixed(3) + ')'; cx.lineWidth = 1.4 * dpr;
+      cx.beginPath(); cx.arc(ox, oy, Rh * 0.88, 0, TAU); cx.stroke(); cx.restore();
+      // 角のかぎ（4つの短い弧が回る）
+      cx.strokeStyle = 'rgba(200,235,255,' + (0.7 * ha).toFixed(3) + ')'; cx.lineWidth = 1.6 * dpr;
+      for (var q3 = 0; q3 < 4; q3++) { var b0 = -e * 0.0004 + q3 * Math.PI / 2 + Math.PI / 4; cx.beginPath(); cx.arc(ox, oy, Rh * 1.13, b0 - 0.12, b0 + 0.12); cx.stroke(); }
+      // 十字の照準線
+      cx.strokeStyle = 'rgba(140,200,255,' + (0.18 * ha).toFixed(3) + ')'; cx.lineWidth = dpr;
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){ cx.beginPath(); cx.moveTo(ox + d[0]*Rh*1.2, oy + d[1]*Rh*1.2); cx.lineTo(ox + d[0]*Rh*1.36, oy + d[1]*Rh*1.36); cx.stroke(); });
+      // 小さな文字（大洗の座標・処理中のコード）。スマホは画面の外に出るので出さない
+      if (!small) {
+      if (e - codeT > 120) { codeA = hex(4); codeB = hex(6); codeT = e; }
+      cx.globalCompositeOperation = 'source-over';
+      cx.font = (small ? 9 : 10) * dpr + 'px "Orbitron","SFMono-Regular",Menlo,Consolas,monospace';
+      cx.fillStyle = 'rgba(160,215,255,' + (0.75 * ha).toFixed(3) + ')';
+      var tx0 = ox + Rh * 1.22, ty0 = oy - Rh * 0.78;
+      cx.textAlign = 'left';
+      cx.fillText('WCSA // CORE ' + codeA, tx0, ty0);
+      cx.fillText('SYNC ' + Math.round(pct * 100) + '%', tx0, ty0 + 14 * dpr);
+      cx.textAlign = 'right';
+      cx.fillText('36.31N 140.57E', ox - Rh * 1.22, oy + Rh * 0.82);
+      cx.fillText('OARAI / 0x' + codeB, ox - Rh * 1.22, oy + Rh * 0.82 + 14 * dpr);
+      cx.textAlign = 'left';
+      }
+    }
+    cx.globalCompositeOperation = 'source-over';
+    // 読み込みが終わる瞬間の光の輪
+    var rg = (e - T_PULSE) / 700;
+    if (!WI.p2 && rg > 0 && rg < 1) {
+      cx.strokeStyle = 'rgba(110,231,255,' + (0.6 * (1 - rg)).toFixed(3) + ')'; cx.lineWidth = dpr * (3 - 2 * rg);
+      cx.beginPath(); cx.arc(ox, oy, R * (1.0 + 1.6 * ease(rg)), 0, TAU); cx.stroke();
+    }
     if (!WI.done) {
       var pc = Math.min(100, Math.round(100 * (1 - Math.pow(1 - cl(e / DUR), 1.3))));
       if (pctEl) pctEl.textContent = pc;
