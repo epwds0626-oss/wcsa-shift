@@ -120,6 +120,41 @@ textarea.inp{min-height:150px;resize:vertical;line-height:1.7}
 .it .a{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;grid-row:1/3;grid-column:2;align-self:center}
 .it .a small{display:block;font-size:11px;color:var(--text3);font-weight:700}
 .empty{text-align:center;color:var(--text2);padding:24px 8px}
+/* 分析【追加 R8.12.5】 */
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters .seg button{padding:6px 11px;font-size:12.5px}
+.alist{display:flex;flex-direction:column}
+.arow{display:grid;grid-template-columns:minmax(0,1.6fr) 120px 110px 110px 100px;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--surface3);cursor:pointer}
+.arow.h{font-size:11.5px;font-weight:800;color:var(--text2);border-top:none;background:var(--surface2);cursor:default}
+.arow .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arow .sub{font-size:11.5px;color:var(--text3);font-weight:600}
+.arow .r{text-align:right;font-variant-numeric:tabular-nums;font-weight:800}
+.arow .r small{display:block;font-size:10.5px;color:var(--text3);font-weight:700}
+.chg{font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px;display:inline-block;margin-top:2px}
+.chg.up{background:#fdeee5;color:var(--ng)}.chg.dn{background:var(--ok-bg);color:var(--ok)}.chg.eq{background:var(--surface3);color:var(--text2)}
+@media(max-width:640px){.arow{grid-template-columns:1fr 92px 84px}.arow .c-spark,.arow .c-tot{display:none}}
+.alert{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.alert .a1{display:flex;justify-content:space-between;gap:8px;background:#fdeee5;border-radius:9px;padding:7px 10px;font-size:13px;cursor:pointer}
+.alert .a1 b{color:var(--ng)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--surface2);border-radius:10px;padding:8px 10px}
+.stat .l{font-size:11px;font-weight:800;color:var(--text2)}
+.stat .v{font-size:18px;font-weight:900;font-variant-numeric:tabular-nums}
+.stat .v small{font-size:11px;color:var(--text3);font-weight:700}
+.verdict{margin-top:10px;border-radius:10px;padding:9px 12px;font-weight:800;font-size:13.5px;line-height:1.6}
+.verdict.up{background:#fdeee5;color:var(--ng)}.verdict.dn{background:var(--ok-bg);color:var(--ok)}.verdict.eq{background:var(--surface2);color:var(--text)}
+.chart{width:100%;height:auto;display:block;margin-top:8px}
+.mini{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+.mini th{text-align:left;font-size:11px;color:var(--text2);font-weight:800;padding:5px 6px;border-bottom:1px solid var(--border)}
+.mini td{padding:6px;border-bottom:1px solid var(--surface3);font-variant-numeric:tabular-nums}
+.mini td.r,.mini th.r{text-align:right}
+.sec{font-size:13px;font-weight:900;margin-top:14px}
+.modal .sheet.wide{max-width:760px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--text2);margin-top:4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.plabel .hint{display:block;font-size:10px;font-weight:800}
+.plabel .hint.up{color:var(--ng)}.plabel .hint.eq{color:var(--text3)}
 /* 修正画面 */
 .modal{position:fixed;inset:0;background:rgba(20,25,40,.45);z-index:100;display:flex;align-items:flex-end;justify-content:center}
 .modal .sheet{background:var(--surface);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px;max-height:92%;overflow-y:auto}
@@ -140,6 +175,7 @@ textarea.inp{min-height:150px;resize:vertical;line-height:1.7}
         <button data-v="input" type="button" onclick="setView('input')">入力</button>
         <button data-v="list" type="button" onclick="setView('list')">一覧</button>
         <button data-v="price" type="button" onclick="setView('price')">単価表</button>
+        <button data-v="ana" type="button" onclick="setView('ana')">分析</button>
       </div>
     </div>
   </div>
@@ -229,6 +265,31 @@ textarea.inp{min-height:150px;resize:vertical;line-height:1.7}
       <div class="day" id="priceList" style="margin-top:12px"></div>
     </div>
 
+    <!-- ===== 分析【追加 R8.12.5】 ===== -->
+    <div id="v-ana" hidden>
+      <div class="card">
+        <h2>📈 単価の分析</h2>
+        <div class="lead">仕入帳に入力した品の単価を、品ごとにまとめます。「相場」は、この店で実際に仕入れた単価の真ん中の値（中央値）です。市場の公式な相場ではありません。</div>
+        <div class="filters">
+          <div class="seg" id="anaPeriod">
+            <button data-p="90" type="button" onclick="setAna('period','90')">3か月</button>
+            <button data-p="180" type="button" onclick="setAna('period','180')">6か月</button>
+            <button data-p="365" type="button" onclick="setAna('period','365')">1年</button>
+            <button data-p="all" type="button" onclick="setAna('period','all')">全部</button>
+          </div>
+          <div class="seg" id="anaGroup">
+            <button data-g="name" type="button" onclick="setAna('group','name')">品名ごと</button>
+            <button data-g="kind" type="button" onclick="setAna('group','kind')">最初の言葉ごと</button>
+          </div>
+          <select class="inp" id="anaSup" style="width:auto;flex:1;min-width:140px" onchange="setAna('sup',this.value)"></select>
+        </div>
+        <div class="note" style="margin-top:6px">「最初の言葉ごと」は、「スズキ チバサン テンネン」と「スズキ イバラキサン」をどちらも「スズキ」としてまとめます。</div>
+        <div id="anaAlert"></div>
+      </div>
+      <input class="inp" id="aq" type="search" placeholder="🔍 品名で探す" style="margin-top:12px" oninput="renderAna()">
+      <div class="day alist" id="anaList" style="margin-top:12px"></div>
+    </div>
+
     <!-- ===== 一覧 ===== -->
     <div id="v-list" hidden>
       <div class="card">
@@ -263,7 +324,7 @@ var LS_BY='shiire_by', LS_KEY='shiire_gemini_key', LS_MODEL='shiire_gemini_model
 var DEF_MODEL='gemini-3.6-flash';
 var TESS_URL='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 
-var state={shop:'marco', view:'input', mode:'text', rows:[], items:{}, prices:{}, sups:[], month:null, monthData:{}, src:'text'};
+var state={shop:'marco', view:'input', mode:'text', rows:[], items:{}, prices:{}, sups:[], month:null, monthData:{}, src:'text', hist:null, histLoading:null};
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -345,9 +406,10 @@ function parseText(text,baseISO){
 // ===== 画面切り替え =====
 function setView(v){
   state.view=v;segActive('viewSeg','v',v);
-  $('v-input').hidden=v!=='input';$('v-list').hidden=v!=='list';$('v-price').hidden=v!=='price';
+  $('v-input').hidden=v!=='input';$('v-list').hidden=v!=='list';$('v-price').hidden=v!=='price';$('v-ana').hidden=v!=='ana';
   if(v==='list')loadMonth();
   if(v==='price')renderPrices();
+  if(v==='ana')loadHistory(true).then(renderAna);
 }
 function setMode(m){
   state.mode=m;segActive('modeSeg','m',m);
@@ -411,7 +473,7 @@ function setCell(i,k,v){
   }
   // 単価を消したら、単価から計算した金額も消す（古い金額が残らないように）
   if(k==='price'&&r.price==null&&r.auto){r.amt=null;r.auto=false;var ea=$('am'+i);if(ea)ea.value=''}
-  if(k==='unit'||k==='price'){var pl=$('pl'+i);if(pl)pl.innerHTML=plabelHTML(r)}
+  if(k==='unit'||k==='price'||k==='qty'||k==='amt'){var pl=$('pl'+i);if(pl)pl.innerHTML=plabelHTML(r)}
   var tr=document.querySelector('.tr[data-i="'+i+'"]');
   if(tr){tr.classList.toggle('bad',!r.name||r.qty==null)}
   updateSum();
@@ -461,8 +523,16 @@ function applyLookup(r){
 function plabelHTML(r){
   var t=priceBase(r.unit).label;
   if(r.priceFrom)t+='<span class="src '+(r.priceFrom==='単価表'?'t':'p')+'">'+r.priceFrom+'</span>';
+  // 過去3回以上の仕入れがあれば、いつもの単価（中央値）と比べて表示する
+  var up=rowUnitPrice(r),st=up!=null?itemStats(r.name,r.unit):null;
+  if(st&&st.n>=3){
+    var d=(up-st.med)/st.med;
+    if(d>=0.1)t+='<span class="hint up">いつもより +'+Math.round(d*100)+'%（相場 '+yen(st.med)+'円）</span>';
+    else t+='<span class="hint eq">相場 '+yen(st.med)+'円</span>';
+  }
   return t;
 }
+function rowUnitPrice(r){return unitPriceOf({qty:r.qty,unit:r.unit,price:r.price,amt:r.amt})}
 function updateSum(){var s=0;state.rows.forEach(function(r){if(r.amt!=null)s+=r.amt});$('sumAmt').textContent=yen(s)}
 
 // ===== 保存 =====
@@ -490,7 +560,7 @@ function saveRows(){
     $('saveMsg').innerHTML='<div class="msg ok">✅ '+rows.length+'品（'+yen(sum)+'円）を保存しました。</div>';
     state.rows=[];renderTable([]);$('confirmCard').hidden=true;
     $('txtIn').value='';$('ocrText').value='';$('fDate').value=todayISO();$('photoBox').hidden=true;$('fPhoto').value='';
-    state.monthData={};
+    state.monthData={};state.hist=null;loadHistory();
   }).catch(function(e){
     $('saveMsg').innerHTML='<div class="msg ng">保存できませんでした：'+esc(e&&e.message||e)+'</div>';
   }).then(function(){$('saveBtn').disabled=false});
@@ -808,7 +878,7 @@ function openEdit(k,id){
   })});
   $('editModal').hidden=false;
 }
-function closeEdit(){$('editModal').hidden=true;editing=null;editingPrice=null}
+function closeEdit(){$('editModal').hidden=true;editing=null;editingPrice=null;$('editSheet').classList.remove('wide')}
 function saveEdit(){
   if(!editing||!db)return;
   var name=$('eName').value.trim(),qty=num($('eQty').value);
@@ -819,13 +889,13 @@ function saveEdit(){
   var up={};
   if(nk!==editing.k)up['shiire/'+state.shop+'/'+editing.k+'/'+editing.id]=null;
   up['shiire/'+state.shop+'/'+nk+'/'+editing.id]=rec;
-  db.ref().update(up).then(function(){state.monthData={};closeEdit();loadMonth()}).catch(function(e){alert('保存できませんでした：'+(e&&e.message||e))});
+  db.ref().update(up).then(function(){state.monthData={};state.hist=null;closeEdit();loadMonth()}).catch(function(e){alert('保存できませんでした：'+(e&&e.message||e))});
 }
 function delEdit(){
   if(!editing||!db)return;
   var r=state.monthData[monthKey()][editing.k][editing.id];
   if(!confirm('「'+r.name+' '+r.qty+(r.unit||'')+'」を仕入帳から消します。元に戻せません。よろしいですか？'))return;
-  db.ref('shiire/'+state.shop+'/'+editing.k+'/'+editing.id).remove().then(function(){state.monthData={};closeEdit();loadMonth()}).catch(function(e){alert('消せませんでした：'+(e&&e.message||e))});
+  db.ref('shiire/'+state.shop+'/'+editing.k+'/'+editing.id).remove().then(function(){state.monthData={};state.hist=null;closeEdit();loadMonth()}).catch(function(e){alert('消せませんでした：'+(e&&e.message||e))});
 }
 
 // ===== CSV（月ごと・Excelで開ける形） =====
@@ -842,6 +912,169 @@ function downloadCsv(){
   document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500);
 }
 
+// ===== 分析【追加 R8.12.5】 =====
+// 1件ごとの単価を「1kg・1L・1単位あたり」にそろえる。単価が空なら 金額÷数量 で出す。
+function baseFactor(unit){return priceBase(unit).f}
+function unitPriceOf(r){
+  if(r.price!=null&&r.price>0)return +r.price;
+  if(r.amt!=null&&r.qty>0){var q=r.qty*baseFactor(r.unit);if(q>0)return r.amt/q}
+  return null;
+}
+function firstWord(name){return String(name||'').normalize('NFKC').trim().split(/[\s　]+/)[0]||name}
+var anaOpt={period:'180',group:'name',sup:''};
+function loadHistory(force){
+  if(!db)return Promise.resolve();
+  if(state.hist&&!force)return Promise.resolve();
+  if(state.histLoading)return state.histLoading;
+  if(state.view==='ana'&&!state.hist)$('anaList').innerHTML='<div class="empty">読み込み中…</div>';
+  state.histLoading=db.ref('shiire/'+state.shop).once('value').then(function(s){
+    var all=s.val()||{},list=[];
+    Object.keys(all).forEach(function(k){var day=all[k]||{};Object.keys(day).forEach(function(id){
+      var r=day[id];if(!r||!r.name)return;
+      var up=unitPriceOf(r);if(up==null)return;
+      list.push({k:k,t:new Date(+k.slice(0,4),+k.slice(4,6)-1,+k.slice(6,8)).getTime(),id:id,name:r.name,unit:r.unit||'',ug:unitGroup(r.unit||''),
+        sup:r.sup||'',qty:r.qty,bq:r.qty!=null?r.qty*baseFactor(r.unit):null,amt:r.amt,up:up});
+    })});
+    list.sort(function(a,b){return a.t-b.t});
+    state.hist=list;state.histLoading=null;
+    if(state.view==='input'&&state.rows.length)renderTable();
+  }).catch(function(e){state.histLoading=null;if(state.view==='ana')$('anaList').innerHTML='<div class="empty">読み込めませんでした：'+esc(e&&e.message||e)+'</div>'});
+  return state.histLoading;
+}
+function quant(sorted,p){if(!sorted.length)return null;var i=(sorted.length-1)*p,lo=Math.floor(i),hi=Math.ceil(i);return sorted[lo]+(sorted[hi]-sorted[lo])*(i-lo)}
+function calcStats(recs){
+  var ups=recs.map(function(x){return x.up}).sort(function(a,b){return a-b});
+  var tq=0,ta=0;recs.forEach(function(x){if(x.amt!=null&&x.bq>0){tq+=x.bq;ta+=x.amt}});
+  var last=recs[recs.length-1];
+  return {n:recs.length,min:ups[0],max:ups[ups.length-1],med:quant(ups,0.5),q1:quant(ups,0.25),q3:quant(ups,0.75),
+    avg:tq>0?ta/tq:ups.reduce(function(s,v){return s+v},0)/ups.length,   // 平均は量で重みづけ（たくさん買った時の単価を重く）
+    totQ:tq,totA:recs.reduce(function(s,x){return s+(x.amt||0)},0),last:last.up,lastK:last.k,ug:last.ug};
+}
+// 入力中の品：同じ品名・同じ単位の種類の過去データ（1年分）
+function itemStats(name,unit){
+  if(!state.hist)return null;var n=normName(name),g=unitGroup(unit||''),since=Date.now()-365*864e5;
+  var recs=state.hist.filter(function(x){return x.t>=since&&normName(x.name)===n&&(!g||!x.ug||x.ug===g)});
+  return recs.length?calcStats(recs):null;
+}
+function setAna(k,v){anaOpt[k]=v;if(k==='group'){$('aq').value=''}renderAna()}
+function anaSeries(){
+  var since=anaOpt.period==='all'?0:Date.now()-(+anaOpt.period)*864e5,map={};
+  (state.hist||[]).forEach(function(x){
+    if(x.t<since)return;if(anaOpt.sup&&x.sup!==anaOpt.sup)return;
+    var label=anaOpt.group==='kind'?firstWord(x.name):x.name;
+    var key=normName(label)+'|'+x.ug;
+    if(!map[key])map[key]={key:key,names:{},recs:[]};
+    map[key].names[label]=(map[key].names[label]||0)+1;map[key].recs.push(x);
+  });
+  return Object.keys(map).map(function(k){var m=map[k];
+    m.label=Object.keys(m.names).sort(function(a,b){return m.names[b]-m.names[a]})[0];
+    m.st=calcStats(m.recs);return m}).sort(function(a,b){return b.st.totA-a.st.totA});
+}
+function pctTag(v,base,label){
+  if(v==null||!base)return '';var d=(v-base)/base,p=Math.round(d*100);
+  var c=d>=0.05?'up':d<=-0.05?'dn':'eq';
+  return '<span class="chg '+c+'">'+(label||'')+(p>0?'+':'')+p+'%</span>';
+}
+function ulabel(ug){return ug==='kg'?'円/kg':ug==='L'?'円/L':ug?'円/'+ug:'円'}
+function spark(recs,w,h){
+  if(recs.length<2)return '';
+  var ys=recs.map(function(x){return x.up}),mn=Math.min.apply(null,ys),mx=Math.max.apply(null,ys),t0=recs[0].t,t1=recs[recs.length-1].t||t0+1;
+  var pts=recs.map(function(x){var X=t1>t0?(x.t-t0)/(t1-t0)*(w-4)+2:w/2,Y=mx>mn?h-2-(x.up-mn)/(mx-mn)*(h-4):h/2;return X.toFixed(1)+','+Y.toFixed(1)}).join(' ');
+  return '<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><polyline points="'+pts+'" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+}
+var anaList=[];
+function renderAna(){
+  segActive('anaPeriod','p',anaOpt.period);segActive('anaGroup','g',anaOpt.group);
+  var sups={};(state.hist||[]).forEach(function(x){if(x.sup)sups[x.sup]=1});
+  $('anaSup').innerHTML='<option value="">仕入先：全部</option>'+Object.keys(sups).sort().map(function(s){return '<option value="'+esc(s)+'"'+(s===anaOpt.sup?' selected':'')+'>'+esc(s)+'</option>'}).join('');
+  if(!state.hist){$('anaList').innerHTML='<div class="empty">読み込み中…</div>';return}
+  var list=anaSeries();anaList=list;
+  // 値上がり注意：最新の単価が相場（中央値）より10%以上高い品（3回以上仕入れた品だけ）
+  var warn=list.filter(function(m){return m.st.n>=3&&m.st.last>=m.st.med*1.1}).sort(function(a,b){return b.st.last/b.st.med-a.st.last/a.st.med});
+  $('anaAlert').innerHTML=warn.length?'<div class="sec">⚠ 最新の単価が相場より10%以上高い品</div><div class="alert">'+warn.slice(0,8).map(function(m){
+    return '<div class="a1" onclick="openAna('+list.indexOf(m)+')"><span>'+esc(m.label)+'</span><span>'+yen(m.st.last)+ulabel(m.st.ug)+'　<b>+'+Math.round((m.st.last/m.st.med-1)*100)+'%</b></span></div>'}).join('')+'</div>':'';
+  var q=normName($('aq').value||'');
+  var shown=q?list.filter(function(m){return normName(m.label).indexOf(q)>=0}):list;
+  if(!shown.length){$('anaList').innerHTML='<div class="empty">'+(list.length?'当てはまる品がありません。':'この期間に、単価のわかる仕入れがありません。')+'</div>';return}
+  $('anaList').innerHTML='<div class="arow h"><span>品名</span><span class="r">相場（中央値）</span><span class="r">最新</span><span class="c-spark">推移</span><span class="r c-tot">合計金額</span></div>'+
+    shown.map(function(m){var st=m.st;
+      return '<div class="arow" onclick="openAna('+list.indexOf(m)+')"><span style="min-width:0"><div class="nm">'+esc(m.label)+'</div><div class="sub">'+st.n+'回・平均 '+yen(st.avg)+ulabel(st.ug)+'</div></span>'+
+        '<span class="r">'+yen(st.med)+'<small>'+ulabel(st.ug)+'</small></span>'+
+        '<span class="r">'+yen(st.last)+'<small>'+(st.n>=2?pctTag(st.last,st.med,'相場比 '):k2label(st.lastK))+'</small></span>'+
+        '<span class="c-spark">'+spark(m.recs,100,30)+'</span>'+
+        '<span class="r c-tot">'+yen(st.totA)+'<small>円</small></span></div>'}).join('');
+}
+function chartSVG(recs,st){
+  var W=700,H=260,L=56,R=12,T=14,B=30;
+  var ys=recs.map(function(x){return x.up}),mn=Math.min.apply(null,ys.concat([st.q1])),mx=Math.max.apply(null,ys.concat([st.q3]));
+  if(mx===mn){mx=mx*1.1+1;mn=Math.max(0,mn*0.9-1)}
+  var pad=(mx-mn)*0.12;mn=Math.max(0,mn-pad);mx+=pad;
+  var t0=recs[0].t,t1=recs[recs.length-1].t;if(t1===t0){t0-=864e5*3;t1+=864e5*3}
+  var X=function(t){return L+(t-t0)/(t1-t0)*(W-L-R)},Y=function(v){return T+(1-(v-mn)/(mx-mn))*(H-T-B)};
+  var g='';
+  for(var i=0;i<=4;i++){var v=mn+(mx-mn)*i/4,y=Y(v);g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--surface3)"/><text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="var(--text3)">'+yen(v)+'</text>'}
+  // ふつうの範囲（真ん中の半分：25%〜75%）
+  g+='<rect x="'+L+'" width="'+(W-L-R)+'" y="'+Y(st.q3)+'" height="'+Math.max(1,Y(st.q1)-Y(st.q3))+'" fill="var(--accent)" opacity=".09"/>';
+  g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(st.med)+'" y2="'+Y(st.med)+'" stroke="var(--accent)" stroke-dasharray="5 4" opacity=".7"/>';
+  g+='<text x="'+(W-R)+'" y="'+(Y(st.med)-5)+'" text-anchor="end" font-size="11" font-weight="700" fill="var(--accent)">相場 '+yen(st.med)+'</text>';
+  // 日付の目盛り（最初・真ん中・最後）
+  [t0,(t0+t1)/2,t1].forEach(function(t,i){var d=new Date(t);g+='<text x="'+X(t)+'" y="'+(H-8)+'" text-anchor="'+(i===0?'start':i===2?'end':'middle')+'" font-size="11" fill="var(--text3)">'+(d.getFullYear()%100)+'/'+(d.getMonth()+1)+'/'+d.getDate()+'</text>'});
+  // 線は日ごとの平均でつなぐ（同じ日に2回以上仕入れても縦線にならないように）
+  var days={},order=[];recs.forEach(function(x){if(!days[x.t]){days[x.t]=[];order.push(x.t)}days[x.t].push(x.up)});
+  var pts=order.map(function(t){var a=days[t];return X(t).toFixed(1)+','+Y(a.reduce(function(s,v){return s+v},0)/a.length).toFixed(1)}).join(' ');
+  if(order.length>1)g+='<polyline points="'+pts+'" fill="none" stroke="var(--text3)" stroke-width="1.6" stroke-linejoin="round" opacity=".7"/>';
+  // 点は仕入先ごとに色を分ける
+  var sc=supColors(recs);
+  recs.forEach(function(x){g+='<circle cx="'+X(x.t).toFixed(1)+'" cy="'+Y(x.up).toFixed(1)+'" r="4.5" fill="'+sc.map[x.sup||'']+'" stroke="#fff" stroke-width="1.5"><title>'+k2label(x.k)+' '+esc(x.name)+' '+yen(x.up)+'円'+(x.sup?'（'+esc(x.sup)+'）':'')+'</title></circle>'});
+  return '<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="単価の推移">'+g+'</svg>'+
+    (sc.list.length>1?'<div class="legend">'+sc.list.map(function(s){return '<span><i style="background:'+sc.map[s]+'"></i>'+esc(s||'仕入先なし')+'</span>'}).join('')+'</div>':'');
+}
+var SUP_COLORS=['#1a7fbf','#e07b00','#0a7d4f','#8e44ad','#c2410c','#5b6070'];
+function supColors(recs){
+  var cnt={};recs.forEach(function(x){var s=x.sup||'';cnt[s]=(cnt[s]||0)+1});
+  var list=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a]}),map={};
+  list.forEach(function(s,i){map[s]=SUP_COLORS[Math.min(i,SUP_COLORS.length-1)]});
+  return {list:list,map:map};
+}
+function openAna(i){
+  var m=anaList[i];if(!m)return;
+  var st=m.st,u=ulabel(st.ug),recs=m.recs;
+  var stat=function(l,v,sm){return '<div class="stat"><div class="l">'+l+'</div><div class="v">'+v+(sm?'<small> '+sm+'</small>':'')+'</div></div>'};
+  // 最新の単価は相場と比べてどうか
+  var vd='';
+  if(st.n>=3){var d=(st.last-st.med)/st.med,p=Math.round(d*100);
+    vd=d>=0.1?'<div class="verdict up">最新の単価（'+yen(st.last)+u+'）は、相場より '+p+'% 高いです。仕入先や時期を見直す候補です。</div>'
+      :d<=-0.1?'<div class="verdict dn">最新の単価（'+yen(st.last)+u+'）は、相場より '+(-p)+'% 安いです。</div>'
+      :'<div class="verdict eq">最新の単価（'+yen(st.last)+u+'）は、ほぼ相場どおりです（'+(p>0?'+':'')+p+'%）。</div>'}
+  else vd='<div class="verdict eq">仕入れが'+st.n+'回なので、相場はまだ目安です。3回以上で比べられるようになります。</div>';
+  // 単価表との比較
+  var pt=lookupPrice(m.label,st.ug==='kg'?'kg':st.ug==='L'?'L':st.ug),ptx='';
+  if(pt&&pt.from==='単価表'){ptx='<div class="note" style="margin-top:6px">単価表の単価は '+yen(pt.price)+priceBase(pt.unit).label+' です（相場との差 '+pctTag(pt.price,st.med,'')+'）。</div>'}
+  // 仕入先ごと
+  var bs={};recs.forEach(function(x){var s=x.sup||'（仕入先なし）';(bs[s]=bs[s]||[]).push(x)});
+  var supRows=Object.keys(bs).map(function(s){return {s:s,st:calcStats(bs[s])}}).sort(function(a,b){return a.st.avg-b.st.avg});
+  // 月ごと
+  var bm={};recs.forEach(function(x){var mk=x.k.slice(0,6);(bm[mk]=bm[mk]||[]).push(x)});
+  var mRows=Object.keys(bm).sort().reverse().map(function(mk){return {mk:mk,st:calcStats(bm[mk])}});
+  var period={'90':'3か月','180':'6か月','365':'1年','all':'全期間'}[anaOpt.period];
+  $('editSheet').innerHTML='<div style="display:flex;align-items:center;gap:8px"><h2 style="font-size:17px;font-weight:900;flex:1">📈 '+esc(m.label)+'</h2><button class="hbtn" type="button" onclick="closeEdit()">閉じる</button></div>'+
+    '<div class="note">'+period+'・'+st.n+'回の仕入れ'+(anaOpt.sup?'・'+esc(anaOpt.sup)+'だけ':'')+'。単価はすべて'+u.replace('円','')+'あたりにそろえています。</div>'+
+    vd+
+    '<div class="stats">'+stat('相場（中央値）',yen(st.med),u)+stat('平均（量で重みづけ）',yen(st.avg),u)+stat('最安',yen(st.min),u)+stat('最高',yen(st.max),u)+
+      stat('ふつうの範囲',yen(st.q1)+'〜'+yen(st.q3),'')+stat('最新',yen(st.last),k2label(st.lastK))+stat('合計数量',st.totQ?(Math.round(st.totQ*10)/10).toLocaleString('ja-JP'):'—',st.ug||'')+stat('合計金額',yen(st.totA),'円')+'</div>'+
+    ptx+
+    '<div class="sec">単価の推移</div>'+chartSVG(recs,st)+
+    '<div class="note">点が1回ごとの仕入れ、灰色の線が日ごとの平均、点線が相場、うすい帯がふつうの範囲（真ん中の半分の仕入れが入る範囲）です。</div>'+
+    (supRows.length>1||supRows[0].s!=='（仕入先なし）'?'<div class="sec">仕入先ごとの単価（安い順）</div><table class="mini"><tr><th>仕入先</th><th class="r">回数</th><th class="r">平均</th><th class="r">最安</th><th class="r">最新</th></tr>'+
+      supRows.map(function(x){return '<tr><td>'+esc(x.s)+'</td><td class="r">'+x.st.n+'</td><td class="r">'+yen(x.st.avg)+'</td><td class="r">'+yen(x.st.min)+'</td><td class="r">'+yen(x.st.last)+'</td></tr>'}).join('')+'</table>':'')+
+    '<div class="sec">月ごと</div><table class="mini"><tr><th>月</th><th class="r">回数</th><th class="r">平均単価</th><th class="r">数量</th><th class="r">金額</th></tr>'+
+      mRows.map(function(x){return '<tr><td>'+x.mk.slice(0,4)+'/'+(+x.mk.slice(4,6))+'</td><td class="r">'+x.st.n+'</td><td class="r">'+yen(x.st.avg)+'</td><td class="r">'+(x.st.totQ?(Math.round(x.st.totQ*10)/10).toLocaleString('ja-JP'):'—')+'</td><td class="r">'+yen(x.st.totA)+'</td></tr>'}).join('')+'</table>'+
+    '<div class="sec">仕入れの記録（新しい順）</div><table class="mini"><tr><th>日付</th><th>品名</th><th class="r">数量</th><th class="r">単価</th><th>仕入先</th></tr>'+
+      recs.slice().reverse().map(function(x){return '<tr><td>'+k2label(x.k)+'</td><td>'+esc(x.name)+'</td><td class="r">'+esc(x.qty)+esc(x.unit)+'</td><td class="r">'+yen(x.up)+'</td><td>'+esc(x.sup)+'</td></tr>'}).join('')+'</table>';
+  $('editSheet').classList.add('wide');
+  $('editModal').hidden=false;
+}
+
 // ===== 起動 =====
 function boot(){
   var q=new URLSearchParams(location.search),s=q.get('shop');
@@ -853,8 +1086,9 @@ function boot(){
   var d=new Date();state.month={y:d.getFullYear(),m:d.getMonth()+1};
   setView('input');setMode('text');
   loadItems();
+  loadHistory();
 }
-if(typeof module!=='undefined')module.exports={parseText:parseText,calcAmt:calcAmt,priceBase:priceBase,parsePriceLines:parsePriceLines,lookupPrice:lookupPrice,normName:normName,state:state};
+if(typeof module!=='undefined')module.exports={parseText:parseText,calcAmt:calcAmt,priceBase:priceBase,parsePriceLines:parsePriceLines,lookupPrice:lookupPrice,normName:normName,state:state,unitPriceOf:unitPriceOf,calcStats:calcStats,firstWord:firstWord};
 else boot();
 </script>
 </body>
