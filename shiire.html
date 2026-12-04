@@ -250,7 +250,7 @@ textarea.inp{min-height:150px;resize:vertical;line-height:1.7}
     <div id="v-price" hidden>
       <div class="card">
         <h2>💴 単価表</h2>
-        <div class="lead">ここに登録した単価が、入力のときに自動で入ります。登録がない品は、前回保存したときの単価が入ります。g の品は1kgあたり、ml の品は1Lあたりの単価で登録します。</div>
+        <div class="lead">ここに登録した単価が、入力のときに自動で入ります。仕入帳に保存した品は、一番新しい仕入れの単価でここも自動で更新されます。g の品は1kgあたり、ml の品は1Lあたりの単価で登録します。</div>
         <div id="priceLock"></div>
         <div id="priceAdd" hidden>
           <div class="ex">まとめて登録：1行に1品。<code>品名 単位 単価 仕入先</code> の順に書きます（仕入先は省略可）。<br>
@@ -496,16 +496,20 @@ function normName(s){
     .replace(/[\u30a1-\u30f6]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60)});  // カタカナ→ひらがな
 }
 function unitGroup(u){u=String(u||'');if(u==='g'||u==='kg')return 'kg';if(u==='ml'||u==='L')return 'L';return u}
-function findIn(map,name){
+// 同じ品名のうち、単位の種類が合うものを優先して返す（unit を省くと最初に見つかったもの）
+function findKey(map,name,unit){
   if(!map)return null;var n=normName(name);if(!n)return null;
-  var ks=Object.keys(map);
-  for(var i=0;i<ks.length;i++){var e=map[ks[i]];if(e&&e.name&&normName(e.name)===n)return e}
-  return null;
+  var g=unitGroup(unit||''),first=null,ks=Object.keys(map);
+  for(var i=0;i<ks.length;i++){var e=map[ks[i]];if(!e||!e.name||normName(e.name)!==n)continue;
+    if(!g||!e.unit||unitGroup(e.unit)===g)return ks[i];
+    if(first==null)first=ks[i];}
+  return unit===undefined?first:null;
 }
+function findIn(map,name,unit){var k=findKey(map,name,unit);return k==null?null:map[k]}
 function lookupPrice(name,unit){
   var srcs=[[state.prices,'単価表'],[state.items,'前回']];
   for(var i=0;i<srcs.length;i++){
-    var e=findIn(srcs[i][0],name);
+    var e=findIn(srcs[i][0],name,unit||'');
     if(!e||e.price==null)continue;
     // 単位が合うときだけ使う（g と kg、ml と L は同じ扱い。単価はどちらも1kg・1Lあたり）
     if(unit&&e.unit&&unitGroup(unit)!==unitGroup(e.unit))continue;
@@ -552,12 +556,17 @@ function saveRows(){
     up['shiire/'+state.shop+'/'+k+'/'+id]={name:r.name,qty:r.qty,unit:r.unit||'',sup:r.sup||'',price:r.price,amt:r.amt,by:by,src:state.src,at:now};
     up['shiire_items/'+state.shop+'/'+itemKey(r.name)]={name:r.name,unit:r.unit||'',sup:r.sup||'',price:r.price,at:now};
   });
+  // 単価のわかる品は、単価表にも反映する
+  var pu=priceUpdatesFrom(rows.map(function(r){return {name:r.name,unit:r.unit,up:rowUnitPrice(r),k:/^\d{8}$/.test(r.date)?r.date:selKey,sup:r.sup}}));
+  Object.keys(pu).forEach(function(p){up[p]=pu[p]});
   $('saveBtn').disabled=true;
   db.ref().update(up).then(function(){
     rows.forEach(function(r){state.items[itemKey(r.name)]={name:r.name,unit:r.unit||'',sup:r.sup||'',price:r.price,at:now}});
+    applyPriceUpdates(pu);
     refreshLists();
     var sum=rows.reduce(function(s,r){return s+(r.amt||0)},0);
-    $('saveMsg').innerHTML='<div class="msg ok">✅ '+rows.length+'品（'+yen(sum)+'円）を保存しました。</div>';
+    var np=Object.keys(pu).length;
+    $('saveMsg').innerHTML='<div class="msg ok">✅ '+rows.length+'品（'+yen(sum)+'円）を保存しました。'+(np?'単価表の'+np+'品も新しい単価にしました。':'')+'</div>';
     state.rows=[];renderTable([]);$('confirmCard').hidden=true;
     $('txtIn').value='';$('ocrText').value='';$('fDate').value=todayISO();$('photoBox').hidden=true;$('fPhoto').value='';
     state.monthData={};state.hist=null;loadHistory();
@@ -570,7 +579,8 @@ function saveRows(){
 function loadItems(){
   if(!db)return;
   db.ref('shiire_items/'+state.shop).once('value').then(function(s){state.items=s.val()||{};refreshLists()}).catch(function(){});
-  db.ref('shiire_prices/'+state.shop).once('value').then(function(s){state.prices=s.val()||{};refreshLists();if(state.view==='price')renderPrices();seedPrices()}).catch(function(){});
+  db.ref('shiire_prices/'+state.shop).once('value').then(function(s){state.prices=s.val()||{};refreshLists();if(state.view==='price')renderPrices();return seedPrices()})
+    .then(function(){pricesReady=true;syncPricesFromHistory()}).catch(function(){});
 }
 
 // ===== 単価表の初期データ【追加 R8.11.30】 =====
@@ -578,8 +588,8 @@ function loadItems(){
 // 最初に1回だけ登録する（shiire_prices_seeded/{shop} に印を付けるので、消した品が勝手に戻ることはない）
 var SEED_PRICES={marco:[["玉ねぎ","個",80],["にんじん","本",60],["赤パプリカ","個",380],["黄色パプリカ","個",380],["ジャガイモ","個",35],["レモン","個",100],["紫キャベツ","個",350],["かぼちゃ","個",550],["にんにく","ネット",800],["カリフローレ","kg",1400],["鮮魚","kg",2500],["ハマグリ","kg",1400],["生マダコ","kg",2600],["バナメイエビ","ケース",2300],["ヤリイカ","ケース",1600],["釜揚げシラス","kg",4500],["アラ","kg",200],["生シラコ","kg",5000],["リンゴジュース","本",330],["フルーティス","",900],["ペーパータオル","",100],["レジロール","",300],["エンボスローブ","",1300],["生クリーム","",1500],["ミニトマト","パック",280],["トマト","ケース",2500],["サラダ菜","株",150],["パセリ","kg",5000],["レンコンB品","kg",500],["マイクロハーブ","パック",1600],["しらす","kg",4600],["塩","",800],["ブロッコリー","個",200],["うに","枚",12500],["セロリ","株",600],["赤カブ","個",200],["ミント","パック",350],["マツイカ","kg",950],["ホタルイカ","kg",5000],["牛乳","",200]]};
 function seedPrices(){
-  var list=SEED_PRICES[state.shop];if(!db||!list)return;
-  db.ref('shiire_prices_seeded/'+state.shop).once('value').then(function(f){
+  var list=SEED_PRICES[state.shop];if(!db||!list)return Promise.resolve();
+  return db.ref('shiire_prices_seeded/'+state.shop).once('value').then(function(f){
     if(f.val())return;
     var up={},now=Date.now();
     list.forEach(function(x){
@@ -592,6 +602,44 @@ function seedPrices(){
       refreshLists();if(state.view==='price')renderPrices();
     });
   }).catch(function(){});
+}
+
+// ===== 仕入れた単価を単価表に反映する【追加 R8.12.5】 =====
+// ・保存した仕入れは、品ごとに一番新しい日付の単価で単価表を更新する
+// ・単価表の単価より古い日付の仕入れ（あとから過去の伝票を入れた場合など）では上書きしない
+// ・g の品は kg、ml の品は L として登録する（単価はどちらも1kg・1Lあたり）
+function storeUnit(u){u=u||'';return u==='g'?'kg':u==='ml'?'L':u}
+function roundPrice(v){return v>=100?Math.round(v):Math.round(v*10)/10}
+function entryDateKey(e){if(e.k)return e.k;if(!e.at)return '';var d=new Date(e.at);return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())}
+function priceUpdatesFrom(cands){
+  // 品名と単位の種類ごとに、一番新しい日付の仕入れだけ残す
+  var latest={};
+  cands.forEach(function(c){if(c.up==null||!c.name)return;var key=normName(c.name)+'|'+unitGroup(c.unit);
+    if(!latest[key]||c.k>=latest[key].k)latest[key]=c});
+  var up={},now=Date.now();
+  Object.keys(latest).forEach(function(key){
+    var c=latest[key],k=findKey(state.prices,c.name,c.unit||''),e=k!=null?state.prices[k]:null,price=roundPrice(c.up);
+    if(e){
+      if(c.k<entryDateKey(e))return;                       // 単価表の方が新しい
+      if(e.price===price&&e.k===c.k)return;                // 変わりなし
+    }else{
+      k=itemKey(c.name);
+      if(state.prices[k])k=k+'__'+(unitGroup(c.unit)||'x');  // 同じ品名で単位の種類が違う品は別に登録
+    }
+    up['shiire_prices/'+state.shop+'/'+k]={name:e?e.name:c.name,unit:storeUnit(c.unit)||(e&&e.unit)||'',price:price,sup:c.sup||(e&&e.sup)||'',at:now,k:c.k,from:'仕入れ'};
+  });
+  return up;
+}
+function applyPriceUpdates(up){Object.keys(up).forEach(function(p){if(p.indexOf('shiire_prices/')===0)state.prices[p.split('/').pop()]=up[p]})}
+// これまでに保存した仕入れも、ページを開いたときに単価表へ反映する（単価表と仕入れの記録の両方を読み終えてから）
+var pricesReady=false,syncing=false;
+function syncPricesFromHistory(){
+  if(!db||!pricesReady||!state.hist||syncing)return;
+  var up=priceUpdatesFrom(state.hist.map(function(x){return {name:x.name,unit:x.unit,up:x.up,k:x.k,sup:x.sup}}));
+  if(!Object.keys(up).length)return;
+  syncing=true;
+  db.ref().update(up).then(function(){applyPriceUpdates(up);refreshLists();if(state.view==='price')renderPrices()})
+    .catch(function(){}).then(function(){syncing=false});
 }
 
 // ===== 単価表（見るのは全員、変えるのはWCSAの管理者ログイン中だけ） =====
@@ -609,7 +657,7 @@ function renderPrices(){
   if(!list.length){$('priceList').innerHTML='<div class="empty">'+(Object.keys(state.prices).length?'当てはまる品がありません。':'まだ単価が登録されていません。')+'</div>';return}
   $('priceList').innerHTML='<div class="pr h"><span>品名</span><span>単位</span><span style="text-align:right">単価</span><span>仕入先</span><span></span></div>'+
     list.map(function(x,idx){var e=x.e,d=e.at?new Date(e.at):null;
-      return '<div class="pr"><span><span class="n">'+esc(e.name)+'</span>'+(d?'<div class="d">'+(d.getMonth()+1)+'/'+d.getDate()+' 更新</div>':'')+'</span>'+
+      return '<div class="pr"><span><span class="n">'+esc(e.name)+'</span>'+(e.from==='仕入れ'&&e.k?'<div class="d">'+(+e.k.slice(4,6))+'/'+(+e.k.slice(6,8))+' の仕入れ</div>':d?'<div class="d">'+(d.getMonth()+1)+'/'+d.getDate()+' 更新</div>':'')+'</span>'+
         '<span class="u">'+esc(e.unit||'')+'</span><span class="v">'+yen(e.price)+'<small style="font-size:11px;color:var(--text3)"> '+priceBase(e.unit).label+'</small></span>'+
         '<span class="s">'+esc(e.sup||'')+'</span>'+
         (adm?'<button class="e" type="button" onclick="openPriceEdit(priceKeys['+idx+'])">直す</button>':'<span></span>')+'</div>'}).join('');
@@ -937,6 +985,7 @@ function loadHistory(force){
     })});
     list.sort(function(a,b){return a.t-b.t});
     state.hist=list;state.histLoading=null;
+    syncPricesFromHistory();
     if(state.view==='input'&&state.rows.length)renderTable();
   }).catch(function(e){state.histLoading=null;if(state.view==='ana')$('anaList').innerHTML='<div class="empty">読み込めませんでした：'+esc(e&&e.message||e)+'</div>'});
   return state.histLoading;
