@@ -12,6 +12,9 @@
   ・パスワードなしで誰でも見られる。売上・人件費などの数字は一切表示しない（日報の snap は読まない）。
   ・表示だけ。状態や結果の更新は、店長日報の「これまでの提案、その後どうなった？」で行う。
   ・データ：nippo/{enya|marco}/{YYYYMMDD}/proposals[]（title, problem, cause, idea, effect, who, status, decisionNote, result, resultAt, needDecision）
+  【追加 R8.12.6】スタッフの気づき：スタッフが「気づいたこと」を書けるようにした。パスワードなし・誰でも書ける。
+  ・データ：kaizen_notes/{pushId} = {shop, author, text, idea, at, picked}
+  ・picked は店長日報（nippo.html）で店長が付ける。{k:'YYYYMMDD', title, at}＝改善提案にした／{skip:true, at}＝読んだ（提案にはしない）
 -->
 <style>
 :root{
@@ -113,6 +116,40 @@ button,input{font-family:inherit;font-size:14px}
 .pc.open .tap{display:none}
 .empty{text-align:center;color:var(--text2);padding:24px 8px}
 [hidden]{display:none!important}
+
+/* スタッフの気づき【追加 R8.12.6】 */
+.wbtn{display:flex;align-items:center;gap:12px;width:100%;border:none;border-radius:14px;padding:14px 16px;background:linear-gradient(135deg,#0a7d4f,#14a06a);color:#fff;text-align:left;cursor:pointer;box-shadow:var(--shadow)}
+.wbtn .ic{font-size:26px;line-height:1}
+.wbtn b{display:block;font-size:16px;font-weight:900}
+.wbtn span.s{display:block;font-size:12px;opacity:.92}
+.wbtn .ar{margin-left:auto;font-size:22px;font-weight:900}
+.nc{background:var(--surface);border:1px solid var(--border);border-left:6px solid #0a7d4f;border-radius:12px;box-shadow:var(--shadow);padding:11px 14px}
+.nc .top{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:var(--text2)}
+.nc .tx{font-size:14px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.nc .id{font-size:13px;margin-top:6px;background:var(--surface2);border-radius:8px;padding:6px 9px;white-space:pre-wrap;word-break:break-word}
+.nst{font-size:11.5px;font-weight:800;border-radius:999px;padding:1px 9px}
+.nst.wait{color:#b26a00;background:#fff3e0}
+.nst.read{color:var(--s-hold);background:var(--s-hold-bg)}
+.nst.prop{color:var(--s-ok);background:var(--s-ok-bg)}
+.morebtn{border:1px dashed var(--border);background:transparent;color:var(--text2);border-radius:10px;padding:8px;font-weight:800;cursor:pointer}
+.ovl{position:fixed;inset:0;z-index:50;background:rgba(20,25,40,.45);display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:640px){.ovl{align-items:center}}
+.sheet{background:var(--surface);width:100%;max-width:560px;max-height:92%;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px 16px 20px}
+@media(min-width:640px){.sheet{border-radius:16px}}
+.sheet h3{font-size:17px;font-weight:900;margin-bottom:2px}
+.fl{display:block;font-size:13px;font-weight:800;margin:12px 0 4px}
+.fl small{font-weight:600;color:var(--text2)}
+.fi{width:100%;border:1px solid var(--border);border-radius:9px;padding:9px 10px;background:#fff;font-family:inherit;font-size:15px}
+textarea.fi{min-height:88px;resize:vertical;line-height:1.5}
+.fi:focus{outline:2px solid rgba(10,125,79,.2);border-color:#0a7d4f}
+.cnt{font-size:11px;color:var(--text3);text-align:right;margin-top:2px}
+.sbtns{display:flex;gap:8px;margin-top:16px}
+.sbtns button{flex:1;height:46px;border-radius:11px;font-weight:900;font-size:15px;cursor:pointer}
+.b-cancel{border:1px solid var(--border);background:var(--surface2);color:var(--text2)}
+.b-send{border:none;background:#0a7d4f;color:#fff}
+.b-send:disabled{opacity:.5}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1a1c22;color:#fff;border-radius:10px;padding:10px 16px;font-size:13.5px;font-weight:700;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
 </style>
 </head>
 <body>
@@ -131,6 +168,33 @@ button,input{font-family:inherit;font-size:14px}
   </div>
   <div class="body"><div class="wrap" id="main"><div class="card"><div class="note">読み込み中…</div></div></div></div>
 </div>
+
+<!-- 気づいたことを書く（スタッフ用）【追加 R8.12.6】 -->
+<div class="ovl" id="noteForm" hidden onclick="if(event.target===this)closeForm()">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="nfTitle">
+    <h3 id="nfTitle">✍️ 気づいたことを書く</h3>
+    <div class="note">お店で「あれ？」「こうしたら良くなりそう」と思ったことを書いてください。小さなことで大丈夫です。店長が読んで、改善提案にします。</div>
+    <label class="fl">どちらのお店？</label>
+    <div class="seg" id="nfShop" style="display:inline-flex">
+      <button type="button" data-nshop="enya" onclick="setNShop('enya')">本店</button>
+      <button type="button" data-nshop="marco" onclick="setNShop('marco')">マルコ</button>
+    </div>
+    <label class="fl" for="nfAuthor">名前</label>
+    <input class="fi" id="nfAuthor" type="text" maxlength="20" list="staffList" autocomplete="off" placeholder="名前を入れてください">
+    <datalist id="staffList"></datalist>
+    <label class="fl" for="nfText">何に気づいた？</label>
+    <textarea class="fi" id="nfText" maxlength="200" placeholder="例：ランチのピークで、お冷のおかわりが遅れていた" oninput="cnt(this)"></textarea>
+    <div class="cnt" data-for="nfText">0 / 200</div>
+    <label class="fl" for="nfIdea">どうしたら良くなると思う？ <small>（思いつかなければ空欄でOK）</small></label>
+    <textarea class="fi" id="nfIdea" maxlength="200" placeholder="例：ピットにお冷のポットを1本置いておく" oninput="cnt(this)"></textarea>
+    <div class="cnt" data-for="nfIdea">0 / 200</div>
+    <div class="sbtns">
+      <button type="button" class="b-cancel" onclick="closeForm()">やめる</button>
+      <button type="button" class="b-send" id="nfSend" onclick="sendNote()">送る</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 var firebaseConfig={apiKey:"AIzaSyA3YVQwyAudMEZJs_rfEW8IHfxh4Grvlbw",authDomain:"wcsa-shift.firebaseapp.com",databaseURL:"https://wcsa-shift-default-rtdb.firebaseio.com",projectId:"wcsa-shift",storageBucket:"wcsa-shift.firebasestorage.app",messagingSenderId:"521554404721",appId:"1:521554404721:web:f59a570dd7e10f3aed82d0"};
@@ -151,7 +215,7 @@ var ST={
 var ORDER=['採用・試行中','提案','効果あり（定着）','効果なし（やめる）','保留','見送り'];
 var STALE_DAYS=14;   // 試して14日たっても結果が書かれていなければ「結果を書いてください」を出す
 
-var state={shop:'all', status:null, q:'', items:[], loaded:false};
+var state={shop:'all', status:null, q:'', items:[], loaded:false, notes:[], notesAll:false};
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -189,10 +253,81 @@ async function boot(){
   items.sort(function(a,b){return a.k<b.k?1:a.k>b.k?-1:a.i-b.i});
   state.items=items;state.loaded=true;
   render();
+  watchNotes();
 }
 function setShop(s){state.shop=s;segActive('shopSeg','shop',s);render()}
 function setStatus(s){state.status=state.status===s?null:s;render()}
 function toggle(el){el.classList.toggle('open')}
+
+// ===== スタッフの気づき【追加 R8.12.6】 =====
+function watchNotes(){
+  db.ref('kaizen_notes').orderByKey().limitToLast(300).on('value',function(s){
+    var v=s.val()||{},a=[];
+    Object.keys(v).forEach(function(id){var n=v[id];if(n&&n.text)a.push(Object.assign({id:id},n))});
+    a.sort(function(x,y){return (y.at||0)-(x.at||0)});
+    state.notes=a;
+    if($('notes'))renderNotes();
+  });
+  Promise.all(['wcsa/staff','marco/staff'].map(function(p){return db.ref(p).once('value').then(function(s){return s.val()}).catch(function(){return null})})).then(function(r){
+    var names=[];r.forEach(function(v){(Array.isArray(v)?v:(v?Object.values(v):[])).forEach(function(n){if(n&&typeof n==='string'&&names.indexOf(n)<0)names.push(n)})});
+    $('staffList').innerHTML=names.map(function(n){return '<option value="'+esc(n)+'">'}).join('');
+  });
+}
+function noteState(n){
+  var pk=n.picked;
+  if(pk&&pk.k&&!pk.skip)return '<span class="nst prop">💡 店長が改善提案にしました'+(pk.title?'：「'+esc(pk.title)+'」':'')+'</span>';
+  if(pk&&pk.skip)return '<span class="nst read">👀 店長が読みました</span>';
+  return '<span class="nst wait">店長が読むのを待っています</span>';
+}
+function renderNotes(){
+  if(!$('notes'))return;
+  if(state.status){$('notes').innerHTML='';return}   // 状態の四角で絞り込み中は、提案だけ見せる
+  var q=state.q.trim().toLowerCase();
+  var list=state.notes.filter(function(n){
+    if(state.shop!=='all'&&n.shop!==state.shop)return false;
+    if(q&&[n.text,n.idea,n.author].join(' ').toLowerCase().indexOf(q)<0)return false;
+    return true;
+  });
+  var LIMIT=5,show=state.notesAll?list:list.slice(0,LIMIT);
+  var h='<div class="sec-t"><span>👀 スタッフの気づき</span><span style="font-weight:700">'+list.length+'件</span></div>';
+  if(!list.length)h+='<div class="card empty" style="padding:14px">'+(state.notes.length?'当てはまる気づきがありません。':'まだありません。上の「気づいたことを書く」から書いてください。')+'</div>';
+  show.forEach(function(n){
+    var d=new Date(n.at||0);
+    h+='<div class="nc"><div class="top"><span class="shop '+(n.shop==='marco'?'marco':'enya')+'">'+SHOPNAME[n.shop==='marco'?'marco':'enya']+'</span>'+
+       '<span>'+(d.getMonth()+1)+'/'+d.getDate()+'（'+DOW[d.getDay()]+'）'+esc(n.author||'')+'</span><span class="spacer"></span>'+noteState(n)+'</div>'+
+       '<div class="tx">'+esc(n.text)+'</div>'+
+       (n.idea?'<div class="id"><b>こうしたら：</b>'+esc(n.idea)+'</div>':'')+'</div>';
+  });
+  if(list.length>LIMIT)h+='<button type="button" class="morebtn" onclick="state.notesAll=!state.notesAll;renderNotes()">'+(state.notesAll?'閉じる':'ほかの気づきも見る（あと'+(list.length-LIMIT)+'件）')+'</button>';
+  $('notes').innerHTML=h;
+}
+var nShop='enya';
+function setNShop(s){nShop=s;document.querySelectorAll('#nfShop button').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-nshop')===s)})}
+function cnt(el){var c=document.querySelector('.cnt[data-for="'+el.id+'"]');if(c)c.textContent=el.value.length+' / 200'}
+function openForm(){
+  var sv={};try{sv=JSON.parse(localStorage.getItem('kaizen_note_me')||'{}')}catch(e){}
+  setNShop(state.shop!=='all'?state.shop:(sv.shop==='marco'?'marco':'enya'));
+  $('nfAuthor').value=sv.author||'';
+  ['nfText','nfIdea'].forEach(function(id){cnt($(id))});
+  $('noteForm').hidden=false;
+  setTimeout(function(){($('nfAuthor').value?$('nfText'):$('nfAuthor')).focus()},50);
+}
+function closeForm(){$('noteForm').hidden=true}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('on')},2600)}
+async function sendNote(){
+  var author=$('nfAuthor').value.trim(),text=$('nfText').value.trim(),idea=$('nfIdea').value.trim();
+  if(!author){toast('名前を入れてください');$('nfAuthor').focus();return}
+  if(!text){toast('「何に気づいた？」を書いてください');$('nfText').focus();return}
+  if(!db){toast('通信できません。電波を確認してください');return}
+  $('nfSend').disabled=true;
+  try{
+    await db.ref('kaizen_notes').push({shop:nShop,author:author,text:text,idea:idea,at:firebase.database.ServerValue.TIMESTAMP});
+    try{localStorage.setItem('kaizen_note_me',JSON.stringify({author:author,shop:nShop}))}catch(e){}
+    $('nfText').value='';$('nfIdea').value='';
+    closeForm();toast('送りました。ありがとうございます！');
+  }catch(e){toast('送れませんでした。もう一度押してください')}
+  $('nfSend').disabled=false;
+}
 
 // ===== 描画 =====
 function render(){
@@ -226,11 +361,15 @@ function render(){
   h+='<div class="note" style="margin-top:8px">四角を押すと、その状態の提案だけ表示します。もう一度押すと元に戻ります。</div>';
   h+='</div>';
 
+  // 気づいたことを書く（スタッフ用）【追加 R8.12.6】
+  h+='<button type="button" class="wbtn" onclick="openForm()"><span class="ic">✍️</span><span><b>気づいたことを書く</b><span class="s">「こうしたら良くなりそう」をだれでも書けます</span></span><span class="ar">›</span></button>';
   // ② 絞り込み
-  h+='<div class="filters"><input class="search" id="q" type="search" placeholder="🔍 ことばで探す（例：提供、あいさつ、グラス）" value="'+esc(state.q)+'" oninput="state.q=this.value;renderList()"></div>';
+  h+='<div class="filters"><input class="search" id="q" type="search" placeholder="🔍 ことばで探す（例：提供、あいさつ、グラス）" value="'+esc(state.q)+'" oninput="state.q=this.value;renderList();renderNotes()"></div>';
+  h+='<div id="notes" style="display:flex;flex-direction:column;gap:10px"></div>';
   h+='<div id="list" style="display:flex;flex-direction:column;gap:10px"></div>';
-  h+='<div class="note" style="text-align:center;margin-top:4px">状態や結果は、店長が「店長日報」の「これまでの提案、その後どうなった？」で更新します。</div>';
+  h+='<div class="note" style="text-align:center;margin-top:4px">スタッフの気づきは、店長が「店長日報」で読んで改善提案にします。<br>状態や結果は、店長が「店長日報」の「これまでの提案、その後どうなった？」で更新します。</div>';
   $('main').innerHTML=h;
+  renderNotes();
   renderList();
 }
 
