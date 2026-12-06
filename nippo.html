@@ -380,7 +380,7 @@ var DOW='日月火水木金土';
 // 店長用パスワードの初期値（SHA-256。代表が日報画面で設定し直すと、そちらが優先される）
 var DEFAULT_PW={enya:'facef4c87297971d6f26912024251dd471bc6108130bd8c9b68961771062189a',marco:'43ade537d84ddd05b335e5cca69cca964a88125ff522215bbc962f626f6bfdd8'};
 
-var state={learn:{g:'base',c:null}, shop:'enya', date:null, view:'write', admin:false, report:null, followups:[], dirty:false, nums:null};
+var state={learn:{g:'base',c:null}, shop:'enya', date:null, view:'write', admin:false, report:null, followups:[], dirty:false, nums:null, notes:[]};
 
 // ===== ユーティリティ =====
 function $(id){return document.getElementById(id)}
@@ -449,12 +449,14 @@ async function load(){
     state.shop==='marco'?once('sales_daily/marco_mtd'):null,
     state.shop==='marco'?once('sales_daily/marco'):null,
     state.shop==='enya'?fetchFH(state.date):null,
-    state.shop==='enya'?fetchFH(addDays(state.date,-7)):null
+    state.shop==='enya'?fetchFH(addDays(state.date,-7)):null,
+    db?db.ref('kaizen_notes').orderByKey().limitToLast(200).once('value').then(function(s){return s.val()}).catch(function(){return null}):null
   ]);
   state.calcIn={m:res[0],pm:res[1],rates:res[2],sd:res[3],psd:res[4],shift:res[5],mtd:res[8],marcoAll:res[9],fh:res[10],pfh:res[11],k:k};
   state.nums=calcNums(state.calcIn);
   state.report=res[6]||{};
   state.followups=collectFollowups(res[7]||{});
+  state.notes=openNotes(res[12]||{});
   state.dirty=false;
   renderWrite();
   loadTrend();
@@ -663,6 +665,43 @@ function collectFollowups(all){
   return out.slice(0,8);
 }
 
+// ===== スタッフの気づき（改善の記録ページでスタッフが書いたもの）【追加 R8.12.6】 =====
+// kaizen_notes/{id} = {shop, author, text, idea, at, picked}。この店で、まだ店長が扱っていないものだけ出す
+function openNotes(all){
+  var a=[];Object.keys(all).forEach(function(id){var n=all[id];if(n&&n.text&&n.shop===state.shop&&!n.picked)a.push(Object.assign({id:id},n))});
+  return a.sort(function(x,y){return (x.at||0)-(y.at||0)});
+}
+function notesHTML(){
+  if(!state.notes.length)return '';
+  var h='<div class="card"><h2>👀 スタッフの気づき <span class="note" style="font-weight:500">'+state.notes.length+'件・まだ読んでいないもの</span></h2>'+
+    '<div class="lead">スタッフが「改善の記録」ページに書いたものです。「提案にする」を押すと、上の改善提案に入ります。日報を送ると、スタッフのページに「店長が改善提案にしました」と出ます。</div>';
+  state.notes.forEach(function(n,j){var d=new Date(n.at||0);
+    h+='<div class="fu" data-note="'+j+'"><div class="m">'+(d.getMonth()+1)+'/'+d.getDate()+'　'+esc(n.author||'')+'</div>'+
+      '<div class="t" style="white-space:pre-wrap">'+esc(n.text)+'</div>'+
+      (n.idea?'<div class="m" style="white-space:pre-wrap">こうしたら：'+esc(n.idea)+'</div>':'')+
+      '<div style="display:flex;gap:6px;margin-top:6px">'+
+        '<button class="btn sm" type="button" onclick="noteToProp('+j+')">💡 提案にする</button>'+
+        '<button class="btn sm ghost" type="button" onclick="noteSkip('+j+')">👀 読んだ（提案にしない）</button></div></div>';
+  });
+  return h+'</div>';
+}
+function noteToProp(j){
+  var n=state.notes[j];if(!n)return;
+  // 空の新しい欄（まだ保存していないもの）だけ取り除いてから足す。保存済みの提案の並びは変えない
+  var nOrig=(state.report&&state.report.proposals&&(Array.isArray(state.report.proposals)?state.report.proposals:Object.values(state.report.proposals)).length)||0;
+  var props=readProps().filter(function(p,i){return i<nOrig||p.title||p.problem||p.idea||p.cause||p.effect||p.who});
+  props.push({problem:String(n.text).replace(/\s+/g,' ').slice(0,50),idea:String(n.idea||'').replace(/\s+/g,' ').slice(0,50),who:'',fromNote:n.id});
+  $('props').innerHTML=props.map(propHTML).join('');bindInputs();state.dirty=true;saveDraft();updateSaveSt();
+  var el=document.querySelector('#props .prop:last-child');if(el){el.scrollIntoView({behavior:'smooth',block:'center'});var t=el.querySelector('[data-f="title"]');if(t)t.focus()}
+  toast('改善提案に入れました。テーマを書いて、日報を送ってください');
+}
+async function noteSkip(j){
+  var n=state.notes[j];if(!n||!db)return;
+  try{await db.ref('kaizen_notes/'+n.id+'/picked').set({skip:true,at:Date.now(),shop:state.shop});
+    state.notes.splice(j,1);var b=$('notesBox');if(b)b.innerHTML=notesHTML();toast('読んだ印をつけました')}
+  catch(e){toast('保存できませんでした')}
+}
+
 // ===== 書く画面 =====
 function flagChip(f){if(!f)return '';var c=f==='確定'?'ok':f==='見込み'||f==='日割り'?'a':'w';return '<span class="chip '+c+'">'+esc(f)+'</span>'}
 function diffTxt(c,p){if(c==null||p==null||!(p>0))return '';var d=(c/p*100-100);return '<span style="color:'+(d>=0?'var(--ok)':'var(--crit)')+'">先週比 '+(d>=0?'+':'')+d.toFixed(1)+'%</span>'}
@@ -719,6 +758,7 @@ function propHTML(p,i){
     line('effect','期待する効果','例：提供の遅れを15分以内にする',50)+
     line('who','誰が・いつから','例：刺し場の〇〇さん、金曜の団体から',40)+
     '</div>'+
+    (p.fromNote?'<input type="hidden" data-f="fromNote" value="'+esc(p.fromNote)+'"><div class="note" style="margin-top:4px">👀 スタッフの気づきから作った提案</div>':'')+
     '<div class="chk" style="margin-top:8px"><label><input type="checkbox" data-f="needDecision"'+(p.needDecision?' checked':'')+'> 代表の判断が必要（お金がかかる・ルールを変える など）</label>'+
     '<label><input type="checkbox" data-f="share"'+(p.share===false?'':' checked')+'> Musubuチャット（本店・マルコ両方）でみんなに共有する'+(p.chatKey?' <span class="chip ok">共有済み</span>':'')+'</label></div>'+
     (p.status&&p.status!=='提案'?'<div style="margin-top:6px"><span class="chip a">'+esc(p.status)+'</span>'+(p.decisionNote?' <span class="note">'+esc(p.decisionNote)+'</span>':'')+'</div>':'')+
@@ -738,6 +778,7 @@ function renderWrite(){
   h+='<div class="card main"><h2>💡 今日の改善提案</h2><div class="lead">今日いちばん「こうすれば良くなる」と思ったことを書いてください。小さなことで大丈夫です。数字を見て気づいたことも歓迎です。 <a href="#" onclick="openGuide(\'base\',\'kaizen\');return false" style="color:var(--accent);font-weight:800">改善の進め方を読む ›</a></div>'+
      '<div id="props">'+props.map(propHTML).join('')+'</div>'+
      '<button class="btn ghost" type="button" style="margin-top:10px;width:100%" onclick="addProp()">＋ 提案をもう一つ書く</button></div>';
+  h+='<div id="notesBox">'+notesHTML()+'</div>';
   // 前回までの提案の振り返り
   if(state.followups.length){
     h+='<div class="card"><h2>🔁 これまでの提案、その後どうなった？</h2><div class="lead">試している提案の結果を一言で。効果が分かったら状態を変えてください。</div>';
@@ -829,6 +870,8 @@ async function saveReport(){
   // Musubuチャットへの共有（提案の要約・代表の判断・振り返りの結果）
   var chat=buildChatPosts(upd.proposals, upd.author||'', fuUpd);
   Object.assign(fuUpd, chat.writes);
+  // スタッフの気づきから作った提案は、気づきの側に「提案にした」と書く【追加 R8.12.6】
+  upd.proposals.forEach(function(p){if(p.fromNote&&p.title)fuUpd['kaizen_notes/'+p.fromNote+'/picked']={k:k8(state.date),title:p.title,at:Date.now(),shop:state.shop}});
   $('saveBtn').disabled=true;
   try{
     await db.ref('nippo/'+state.shop+'/'+k8(state.date)).update(upd);
