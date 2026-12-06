@@ -11,7 +11,7 @@
   スタッフが競合店・気になる飲食店で見つけた気づきを共有するページ。
   ・投稿は任意。勤務ではない（会社の指示で行くものではない）。勤務時間外に自分の意思で行ったものだけを投稿する。
   ・投稿は全項目必須。いちばん大事なのは「取り入れるべきこと」。
-  ・社長・本店店長・圷店長・佳澄の4人全員が「採用」にした投稿だけ、会計（税込）の30%を研修費として精算する（1円未満切り捨て）。【R8.12.01 圷店長を追加して4人に】
+  ・社長・本店店長・圷店長・佳澄の4人全員が「採用」にした投稿だけ、投稿したスタッフ1人分の会計（会計 ÷ 人数）の30%を研修費として精算する（1円未満切り捨て）。【R8.12.06 1人分に変更】例：4人で10,000円 → 2,500円 × 30% = 750円【R8.12.01 圷店長を追加して4人に】
   ・社長＝WCSAの管理者ログイン。本店店長＝本店の店長用パスワード、圷店長＝マルコの店長用パスワード（どちらも店長日報と同じ）。佳澄＝このページで社長が設定するパスワード。
   ・以前「店長」欄にマルコの店長用パスワードで記録された審査は、圷店長の審査として扱う（votesOf）。支払い済みの投稿は、そのまま支払い済みとして扱う。
   ・データ：
@@ -168,7 +168,7 @@ var firebaseConfig={apiKey:"AIzaSyA3YVQwyAudMEZJs_rfEW8IHfxh4Grvlbw",authDomain:
 var db=null;
 try{ if(!firebase.apps.length)firebase.initializeApp(firebaseConfig); db=firebase.database(); }catch(e){ db=null; }
 
-var RATE=0.30;                 // 精算の割合：会計（税込）の30%
+var RATE=0.30;                 // 精算の割合：1人分の会計（会計 ÷ 人数）の30%
 var ACCOUNT='研修費';          // 勘定科目
 var MAX_DISH=4;                // 料理写真は1〜4枚
 var MIN_ADOPT=20;              // 「取り入れるべきこと」は20文字以上
@@ -196,7 +196,9 @@ function isAdmin(){try{return !!(window.parent&&window.parent!==window&&window.p
 async function sha(t){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return Array.prototype.map.call(new Uint8Array(b),function(x){return x.toString(16).padStart(2,'0')}).join('')}
 function once(path){return db?db.ref(path).once('value').then(function(s){return s.val()}).catch(function(){return null}):Promise.resolve(null)}
 function segActive(id,attr,val){document.querySelectorAll('#'+id+' button').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-'+attr)===val)})}
-function payOf(p){return Math.floor((+p.total||0)*RATE)}     // 精算額（1円未満切り捨て）
+// 精算額：1人分の会計（会計 ÷ 人数）の30%、1円未満切り捨て。小数の誤差が出ないよう整数で計算する
+function payCalc(total,people){total=Math.round(+total||0);people=Math.round(+people||0);return people>0?Math.floor(total*Math.round(RATE*100)/(people*100)):0}
+function payOf(p){return payCalc(p.total,p.people)}
 function perHead(p){return p.people>0?Math.round(p.total/p.people):0}
 
 // 状態：審査中 → 採用（支払い待ち）→ 支払い済み ／ 1人でも見送りなら 見送り
@@ -257,7 +259,7 @@ function rulesHTML(){
     '<li>① <span class="free">任意</span> 投稿は<b>任意</b>です。<b>勤務ではありません。</b>会社から行くよう指示することはなく、行かなくても評価には関係しません。</li>'+
     '<li>② 勤務時間外に、<b>自分の意思で</b>行ったお店だけを投稿してください。</li>'+
     '<li>③ 投稿は<b>すべての欄を埋めて</b>ください。いちばん大事なのは<b>「取り入れるべきこと」</b>です。</li>'+
-    '<li>④ 社長・本店店長・圷店長・佳澄の<b>4人全員が「採用」</b>にした投稿は、会計（税込）の<b>30%</b>を研修費として精算します。領収書の写真が必要です。</li>'+
+    '<li>④ 社長・本店店長・圷店長・佳澄の<b>4人全員が「採用」</b>にした投稿は、<b>投稿した人1人分</b>の会計（会計 ÷ 人数）の<b>30%</b>を研修費として精算します。例：4人で10,000円なら、2,500円 × 30% = 750円です。領収書の写真が必要です。</li>'+
     '<li>⑤ 写真はお店のルールを守って撮ってください。ほかのお客様や店員さんの顔は写さないでください。このページの内容は社内だけで使い、SNSには出しません。</li>'+
   '</ul></div>';
 }
@@ -352,7 +354,7 @@ function renderWrite(){
 function setTarget(t){state.form.target=t;segActive('tSeg','t',t);saveDraft();$('tSeg').style.outline=''}
 function renderCalc(){
   var F=state.form,ppl=+F.people,tot=+F.total,el=$('calc');if(!el)return;
-  el.innerHTML=(ppl>0&&tot>0)?'<span>1人あたり <b>'+yen(tot/ppl)+'</b></span><span>採用されたときの精算額（会計の30%） <b>'+yen(Math.floor(tot*RATE))+'</b></span>':'<span class="note">人数と会計金額を入れると、1人あたりの金額と、採用されたときの精算額が出ます。</span>';
+  el.innerHTML=(ppl>0&&tot>0)?'<span>1人あたり <b>'+yen(tot/ppl)+'</b></span><span>採用されたときの精算額（1人分の30%） <b>'+yen(payCalc(tot,ppl))+'</b></span>':'<span class="note">人数と会計金額を入れると、1人あたりの金額と、採用されたときの精算額が出ます。</span>';
 }
 function renderAdoptCount(){var el=$('adoptCount');if(!el)return;var n=state.form.adopt.trim().length;el.textContent=n+'文字'+(n<MIN_ADOPT?'（あと'+(MIN_ADOPT-n)+'文字）':'');el.style.color=n<MIN_ADOPT?'var(--red)':'var(--acc)'}
 function renderPhotos(){
@@ -493,7 +495,7 @@ function renderDetail(){
 
   // 精算
   if(st==='pay'||st==='done'){
-    h+='<div class="card"><h2>精算（'+ACCOUNT+'）</h2><div class="pay"><span>会計 '+yen(p.total)+' × 30% =</span><b>'+yen(payOf(p))+'</b></div>';
+    h+='<div class="card"><h2>精算（'+ACCOUNT+'）</h2><div class="pay"><span>会計 '+yen(p.total)+' ÷ '+p.people+'人 = 1人分 '+yen(p.total/p.people)+' × 30% =</span><b>'+yen(payOf(p))+'</b></div>';
     if(p.paid)h+='<div class="note" style="margin-top:6px">✅ '+tLabel(p.paid.at)+' に支払い済み（'+yen(p.paid.amount)+'・'+ACCOUNT+'）</div>';
     if(state.role==='boss')h+='<div style="margin-top:8px">'+(p.paid?'<button class="btn sub" type="button" onclick="markPaid(false)">支払い済みを取り消す</button>':'<button class="btn" type="button" onclick="markPaid(true)">'+yen(payOf(p))+' を支払い済みにする</button>')+'</div>';
     h+='</div>';
