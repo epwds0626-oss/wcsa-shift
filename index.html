@@ -73,6 +73,11 @@ nav{display:flex;gap:2px}
 .modal-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--border)}
 .modal-title{font-size:20px;font-weight:900}
 .close-btn{background:none;border:none;color:var(--text2);font-size:22px;cursor:pointer;padding:4px 8px;border-radius:6px}
+/* 【R8.12.7】×ボタンはいつも画面（ポップアップ）の右上に置く。ボタンが折り返しても位置が動かない */
+.modal{position:relative}
+.modal-hd{padding-right:44px}
+.modal-hd .close-btn{position:absolute;top:12px;right:12px;font-size:26px;line-height:1;padding:6px 10px;color:var(--text)}
+.modal-hd .close-btn:hover{background:var(--bg)}
 .close-btn:hover{color:var(--accent3)}
 
 .sess-tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
