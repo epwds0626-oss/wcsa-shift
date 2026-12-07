@@ -6793,9 +6793,11 @@ function updateHomeCardMeta() {
           var color = st === 'enya' ? '#4ae8a0' : '#c084fc';
           var el = document.getElementById('hmeta-musubu-' + st);
           if (el) {
-            var notes = 0;
-            db.ref('stock/' + st + '/notes').once('value', function(snap3) {
-              notes = snap3.val() ? Object.keys(snap3.val()).length : 0;
+            // 【R8.12.7】ノートは写真・動画込みで100MB超あるため、本体は読まずに件数だけ取る（shallow=true）
+            fetch('https://wcsa-shift-default-rtdb.firebaseio.com/stock/' + st + '/notes.json?shallow=true')
+              .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })
+              .then(function(v3) {
+              var notes = v3 ? Object.keys(v3).length : 0;
               el.innerHTML = '<span>ノート: <strong style="color:' + color + ';">' + notes + '件</strong></span>'
                 + (total > 0 ? '<span>未読: <strong style="color:#e84a6a;">' + total + '件</strong></span>' : '<span style="color:#4ae8a0;">✓ 未読なし</span>')
                 + getLastAccess('musubu-' + st);
@@ -7452,6 +7454,17 @@ function wiClose(after){
 }
 function wiEnter(){ if (WI.leaving) return; WI.leaving = true; clearTimeout(WI.auto); showHomeScreen(); wiClose(); }
 function wiGo(fn){ showHomeScreen(); wiClose(fn); }
+
+// 【R8.12.7】スマホで別アプリから戻ったとき、切れた通信をすぐつなぎ直して最新のシフトを受け取る
+(function(){
+  var hiddenAt = 0;
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (!db || !hiddenAt || Date.now() - hiddenAt < 30000) return;   // 30秒未満の切替では何もしない
+    hiddenAt = 0;
+    try { db.goOffline(); db.goOnline(); } catch(e) {}
+  });
+})();
 
 // ===== INIT =====
 window.onload = function() {
