@@ -1033,6 +1033,7 @@ nav{display:flex;gap:2px}
           <option value="closed">休業日</option>
         </select>
         <button class="btn btn-s" style="font-size:11px;padding:5px 10px" onclick="copyFromPrevDay()">📋 前日コピー</button>
+        <button class="btn btn-s" style="font-size:11px;padding:5px 10px" onclick="copyFromLastWeek()">🗓 先週コピー</button>
         <button class="btn btn-s" style="font-size:11px;padding:5px 10px" onclick="copyFromDatePicker()">📅 日付指定コピー</button>
         <button class="btn btn-s" style="font-size:11px;padding:5px 10px;font-weight:700" onclick="openAdminNextDay()" title="次の日のシフトを作る">次の日 ›</button>
         <button class="btn btn-b" onclick="exportDayPDF('admin')">📄 PDF</button>
@@ -6565,6 +6566,21 @@ function copyFromPrevDay() {
   if (!S.shifts[prevKey]) { alert('前日のシフトがありません'); return; }
   if (!confirm('前日（' + (prev.getMonth()+1) + '/' + prev.getDate() + '）のシフトをコピーしますか？')) return;
   S.shifts[curKey] = JSON.parse(JSON.stringify(S.shifts[prevKey]));
+  if (!S.editedDays) S.editedDays = [];
+  if (S.editedDays.indexOf(curKey) < 0) S.editedDays.push(curKey);
+  renderAdminModal(); saveS();
+}
+// 【R8.12.7】先週の同じ曜日（7日前）のシフトをコピー
+function copyFromLastWeek() {
+  if (!S.adminSelDate) return;
+  var cur = new Date(S.adminSelDate);
+  var prev = new Date(cur); prev.setDate(prev.getDate() - 7);
+  var prevKey = dKey(prev), curKey = dKey(cur);
+  var DOW = ['日','月','火','水','木','金','土'];
+  var ps = S.shifts[prevKey];
+  if (!ps || !((ps.before||[]).length + (ps.lunch||[]).length + (ps.dinner||[]).length)) { alert('先週の同じ曜日（' + (prev.getMonth()+1) + '/' + prev.getDate() + '・' + DOW[prev.getDay()] + '）のシフトがありません'); return; }
+  if (!confirm('先週の同じ曜日（' + (prev.getMonth()+1) + '/' + prev.getDate() + '・' + DOW[prev.getDay()] + '）のシフトをコピーしますか？\nこの日のいまのシフトは置き換わります。')) return;
+  S.shifts[curKey] = JSON.parse(JSON.stringify(ps));
   if (!S.editedDays) S.editedDays = [];
   if (S.editedDays.indexOf(curKey) < 0) S.editedDays.push(curKey);
   renderAdminModal(); saveS();
