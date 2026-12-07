@@ -148,6 +148,9 @@ nav{display:flex;gap:2px}
 .adi-cmp{font-size:12.5px;margin:2px 0}.adi-ev{font-size:12.5px;margin:3px 0}.adi-ev.lv3{color:#c0001a;font-weight:700}.adi-ev.lv2{color:#a5660b}
 
 .sec-label{font-size:11px;letter-spacing:2px;color:var(--accent);font-weight:700;margin:14px 0 7px;padding:3px 0 3px 9px;border-left:3px solid var(--accent)}
+/* 【R8.12.7】もう一方の店のシフト：画面が広いときはシフト作成画面の右の空いている所に出す */
+@media(min-width:1340px){#adminModal .other-side{position:fixed;top:20px;right:16px;width:calc((100vw - 820px)/2 - 40px);max-width:380px;max-height:calc(100vh - 40px);overflow-y:auto;z-index:201;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+#adminModal .other-side .sec-label{margin-top:0}}
 .wish-ref{display:flex;align-items:center;gap:7px;padding:6px 10px;background:var(--bg);border-radius:6px;margin-bottom:4px;font-size:13px;flex-wrap:wrap}
 
 ::-webkit-scrollbar{width:5px}
@@ -1042,8 +1045,8 @@ nav{display:flex;gap:2px}
     <div id="adminFixedPrev"></div>
     <div class="sec-label">💬 希望一覧</div>
     <div id="adminWishPrev"></div>
-    <div class="sec-label" id="adminOtherLbl">🔁 もう一方の店のシフト</div>
-    <div id="adminOtherShift"></div>
+    <div class="other-side"><div class="sec-label" id="adminOtherLbl">🔁 もう一方の店のシフト</div>
+    <div id="adminOtherShift"></div></div>
     <div class="sec-label">📋 現在のシフト</div>
     <div id="adminShiftWrap"></div>
     <div class="add-sec">
