@@ -2011,12 +2011,18 @@ window.MopenNote=function(id){MopenId=id;MRN();};
 window.McloseND=function(){MopenId=null;MRN();};
 function McloseND2(){MopenId=null;const nlw=document.getElementById('mnl-wrap');const nd=document.getElementById('mnd');if(nlw)nlw.style.display='flex';if(nd)nd.classList.remove('mopen');}
 
+var MmediaCache={};
 function MloadND(n){
   document.getElementById('mnd-num').textContent='#'+String(n.seq||1).padStart(3,'0');
   document.getElementById('mnd-title').value=n.title||'';
   document.getElementById('mnd-body').value=n.body||'';
-  window.MnoteMedia=(n.media||[]).map(m=>({data:m.data,type:m.type,name:m.name||'',isImg:m.type&&m.type.startsWith('image/'),isVid:m.type&&m.type.startsWith('video/'),isPdf:m.type==='application/pdf'}));MnoteMedia=window.MnoteMedia;
-  MrenderNoteMediaPreview();
+  // 【R8.12.7】写真はノート本体ではなく stock_media/{店}/{ノートID} に置く。開いた時だけ読み、一度読んだら覚えておく
+  const mk=Mst+'/'+n.id;
+  const setMedia=arr=>{window.MnoteMedia=(arr||[]).map(m=>({data:m.data,type:m.type,name:m.name||'',isImg:m.type&&m.type.startsWith('image/'),isVid:m.type&&m.type.startsWith('video/'),isPdf:m.type==='application/pdf'}));MnoteMedia=window.MnoteMedia;window.MnoteMediaFor=mk;window.MnoteMediaDirty=false;MrenderNoteMediaPreview();};
+  if(window.MnoteMediaDirty&&window.MnoteMediaFor===mk){MrenderNoteMediaPreview();}   // 保存待ちの写真があれば今の表示を残す
+  else if(n.media&&n.media.length)setMedia(n.media);   // 古い形（本体に写真あり）
+  else if(MmediaCache[mk])setMedia(MmediaCache[mk]);
+  else{setMedia([]);if(n.mediaCount){MgetDB().ref(`stock_media/${Mst}/${n.id}`).once('value').then(s=>{const v=s.val()||[];MmediaCache[mk]=v;if(MopenId===n.id&&Mst+'/'+n.id===mk&&!window.MnoteMediaDirty)setMedia(v);});}}
   const readers=n.readers?Object.values(n.readers):[];
   const iRead=readers.includes(MuserName);
   document.getElementById('mnd-meta').innerHTML=`<span>${n.date||Mtd()}</span>${n.author?`<span>✏️ ${Mesc(n.author)}</span>`:''}`+`${n.assign?`<span>👤 ${Mesc(n.assign)}</span>`:''}<span>${MFM[n.folder]?.l||''}</span><button class="mread-btn${iRead?' mdone':''}" onclick="MtoggleReadMe('${n.id}')">${iRead?'確認済み ✓':'確認する'}</button>`;
@@ -2036,16 +2042,30 @@ function MloadND(n){
   }).join('');
 }
 
-window.MdeleteNote=function(){if(!MopenId)return;if(!confirm('このノートを削除しますか？'))return;MgetDB().ref(`stock/${Mst}/notes/${MopenId}`).remove();MopenId=null;McloseND();MshowToast('削除しました');};
+window.MdeleteNote=function(){if(!MopenId)return;if(!confirm('このノートを削除しますか？'))return;MgetDB().ref(`stock/${Mst}/notes/${MopenId}`).remove();MgetDB().ref(`stock_media/${Mst}/${MopenId}`).remove();delete MmediaCache[Mst+'/'+MopenId];MopenId=null;McloseND();MshowToast('削除しました');};
 window.MduplicateNote=function(){
   if(!MopenId)return;
   const n=MlocalNotes[Mst].find(x=>x.id===MopenId);if(!n)return;
   const ns=MlocalNotes[Mst];const maxSeq=ns.length?Math.max(...ns.map(x=>x.seq||0)):0;
   const key=MgetDB().ref(`stock/${Mst}/notes`).push().key;
-  MgetDB().ref(`stock/${Mst}/notes/${key}`).set({...n,id:key,seq:maxSeq+1,title:'[複製] '+n.title,date:Mtd(),pinned:false,readers:{},comments:{}});
+  const st=Mst,src=n.media&&n.media.length?n.media:MmediaCache[st+'/'+n.id];
+  const copy={...n,id:key,seq:maxSeq+1,title:'[複製] '+n.title,date:Mtd(),pinned:false,readers:{},comments:{},media:null};
+  const putMedia=arr=>{if(arr&&arr.length)MgetDB().ref(`stock_media/${st}/${key}`).set(arr);};
+  if(src){copy.mediaCount=src.length;putMedia(src);}
+  else if(n.mediaCount){MgetDB().ref(`stock_media/${st}/${n.id}`).once('value').then(s=>putMedia(s.val()));}
+  MgetDB().ref(`stock/${st}/notes/${key}`).set(copy);
   MshowToast('ノートを複製しました');
 };
 let MndTimer=null;
+// 【R8.12.7】写真は長い辺1600pxのJPEGに縮小してから保存（スマホ写真3〜5MB→200〜400KB程度）。小さくならない時・GIF・失敗時は元のまま
+window.MshrinkImg=function(dataUrl,type,cb){
+  if(!type||!type.startsWith('image/')||type==='image/gif'){cb(dataUrl,type);return;}
+  const img=new Image();
+  img.onload=function(){try{const MAX=1600,k=Math.min(1,MAX/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);const out=c.toDataURL('image/jpeg',0.8);if(out.length<dataUrl.length)cb(out,'image/jpeg');else cb(dataUrl,type);}catch(err){cb(dataUrl,type);}};
+  img.onerror=function(){cb(dataUrl,type);};
+  img.src=dataUrl;
+};
+window.MnoteMediaDirty=false; // 写真を足した・消した時だけtrue。文字だけの保存では写真を送り直さない
 window.MnoteMedia=window.MnoteMedia||[];var MnoteMedia=window.MnoteMedia;
 window.MhandleNoteFile=function(input){
   Array.from(input.files).forEach(file=>{
@@ -2054,10 +2074,10 @@ window.MhandleNoteFile=function(input){
     const isVid=file.type.startsWith('video/');
     const isPdf=file.type==='application/pdf';
     const r=new FileReader();
-    r.onload=function(e){
-      window.MnoteMedia.push({data:e.target.result,type:file.type,name:file.name,isImg,isVid,isPdf});
+    r.onload=function(e){MshrinkImg(e.target.result,file.type,function(d,t){
+      window.MnoteMedia.push({data:d,type:t,name:file.name,isImg,isVid,isPdf});window.MnoteMediaDirty=true;
       MrenderNoteMediaPreview();MsaveND();
-    };
+    });};
     r.readAsDataURL(file);
   });input.value='';
 };
@@ -2076,10 +2096,10 @@ window.MrenderNoteMediaPreview=function(){
       const ext=(m.name||'').split('.').pop().toUpperCase()||'FILE';
       thumb=`<a href="${m.data}" download="${m.name||'file'}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:60px;height:60px;border-radius:8px;background:var(--mbg3);border:1px solid var(--mborder);font-size:10px;color:var(--mtext2);text-decoration:none;gap:2px;"><span style="font-size:20px;">📄</span><span>${ext}</span></a>`;
     }
-    return`<div class="mimg-preview-item">${thumb}<button class="mimg-rm" onclick="window.MnoteMedia.splice(${i},1);MrenderNoteMediaPreview();MsaveND()">×</button></div>`;
+    return`<div class="mimg-preview-item">${thumb}<button class="mimg-rm" onclick="window.MnoteMedia.splice(${i},1);window.MnoteMediaDirty=true;MrenderNoteMediaPreview();MsaveND()">×</button></div>`;
   }).join('');
 };
-window.MsaveND=function(){if(MopenId===null)return;clearTimeout(MndTimer);MndTimer=setTimeout(()=>{const n=MlocalNotes[Mst].find(x=>x.id===MopenId);if(!n)return;const upd={title:document.getElementById('mnd-title')?.value||'',body:document.getElementById('mnd-body')?.value||'',date:Mtd()};if(window.MnoteMedia&&window.MnoteMedia.length)upd.media=window.MnoteMedia;MgetDB().ref(`stock/${Mst}/notes/${MopenId}`).update(upd);},600);};
+window.MsaveND=function(){if(MopenId===null)return;clearTimeout(MndTimer);MndTimer=setTimeout(()=>{const n=MlocalNotes[Mst].find(x=>x.id===MopenId);if(!n)return;const upd={title:document.getElementById('mnd-title')?.value||'',body:document.getElementById('mnd-body')?.value||'',date:Mtd()};if(window.MnoteMediaDirty){const arr=window.MnoteMedia.map(m=>({data:m.data,type:m.type,name:m.name||''}));MmediaCache[Mst+'/'+MopenId]=arr;MgetDB().ref(`stock_media/${Mst}/${MopenId}`).set(arr.length?arr:null);upd.mediaCount=arr.length||null;upd.media=null;window.MnoteMediaDirty=false;}MgetDB().ref(`stock/${Mst}/notes/${MopenId}`).update(upd);},600);};
 var McmtMedia=[];
 window.MhandleCmtFile=function(input){
   Array.from(input.files).forEach(file=>{
@@ -2088,7 +2108,7 @@ window.MhandleCmtFile=function(input){
     const isVid=file.type.startsWith('video/');
     const isPdf=file.type==='application/pdf';
     const r=new FileReader();
-    r.onload=function(e){McmtMedia.push({data:e.target.result,type:file.type,name:file.name,isImg,isVid,isPdf});MrenderCmtPreview();};
+    r.onload=function(e){MshrinkImg(e.target.result,file.type,function(d,t){McmtMedia.push({data:d,type:t,name:file.name,isImg,isVid,isPdf});MrenderCmtPreview();});};
     r.readAsDataURL(file);
   });input.value='';
 };
@@ -2203,7 +2223,7 @@ window.MhandleFileSelect=function(input){
     const isVid=file.type.startsWith('video/');
     const isPdf=file.type==='application/pdf';
     const r=new FileReader();
-    r.onload=function(e){MpendingMedia.push({data:e.target.result,type:file.type,name:file.name,isImg,isVid,isPdf});MupdatePreviewBar();};
+    r.onload=function(e){MshrinkImg(e.target.result,file.type,function(d,t){MpendingMedia.push({data:d,type:t,name:file.name,isImg,isVid,isPdf});MupdatePreviewBar();});};
     r.readAsDataURL(file);
   });input.value='';
 };
