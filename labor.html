@@ -388,6 +388,23 @@ tbody tr:hover>td{background:color-mix(in srgb,var(--gold) 7%,transparent)}
   </section>
 </main>
 
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script>
+// 【R8.12.7】給与データ（payroll）はGoogleでログインした社長だけが読める。ログイン状態は給与システムと共通
+if(!firebase.apps.length)firebase.initializeApp({apiKey:"AIzaSyA3YVQwyAudMEZJs_rfEW8IHfxh4Grvlbw",authDomain:"wcsa-shift.firebaseapp.com",databaseURL:"https://wcsa-shift-default-rtdb.firebaseio.com",projectId:"wcsa-shift",appId:"1:521554404721:web:f59a570dd7e10f3aed82d0"});
+function payrollToken(){return new Promise(res=>{const un=firebase.auth().onAuthStateChanged(u=>{un();if(!u)return res(null);u.getIdToken().then(res,()=>res(null))})})}
+function payrollLoginBar(msg){
+  let b=document.getElementById("payrollLoginBar");
+  if(!b){b=document.createElement("div");b.id="payrollLoginBar";
+    b.style.cssText="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:#1c2837;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;font-size:13px";
+    b.innerHTML='<span></span><button style="padding:8px 14px;border:0;border-radius:8px;background:#fff;color:#222;font-weight:700;cursor:pointer">Googleでログイン</button>';
+    b.querySelector("button").onclick=()=>{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});
+      firebase.auth().signInWithPopup(p).then(()=>location.reload()).catch(e=>{if(/popup|operation-not-supported/.test(e.code||""))firebase.auth().signInWithRedirect(p);else b.querySelector("span").textContent="ログインできませんでした（"+(e.code||e)+"）"})};
+    document.body.appendChild(b)}
+  b.querySelector("span").textContent=msg;
+}
+</script>
 <script>
 const RAW_KEY="jinkenhi-raw-v1";
 const PASS_SALT="6ca2491cd95d5d0c", PASS_HASH="dc62e7577f7fbec1e8da411646f2132bbaa565f36853caeef39cfe7c5319f7bc";
@@ -478,7 +495,9 @@ function applyEmployees(list){
 async function loadPayrollMaster(){
   masterStatus="給与システムから取得中…";renderMasterStatus();
   try{
-    const r=await fetch(`${PAYROLL_DB}/payroll/employees.json`);
+    const tk=await payrollToken();
+    const r=await fetch(`${PAYROLL_DB}/payroll/employees.json`+(tk?`?auth=${encodeURIComponent(tk)}`:""));
+    if(r.status===401||r.status===403){payrollLoginBar(tk?"このアカウントでは給与データを見られません":"給与データを読むにはログインが必要です");throw new Error("login")}
     if(!r.ok)throw new Error(r.status);
     const d=await r.json(); const list=Array.isArray(d)?d:Object.values(d||{});
     const n=applyEmployees(list);
@@ -541,9 +560,11 @@ function loadPunchesLive(periodList){
     f.srcdoc=`<!doctype html><meta charset="utf-8">
 <${S} src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></${S}>
 <${S} src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></${S}>
+<${S} src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></${S}>
 <${S} src="${PAYROLL_JS}?t=${Date.now()}"></${S}>
 <${S}>
 (async()=>{try{
+  await new Promise(r=>{const un=firebase.auth().onAuthStateChanged(u=>{un();r(u)})});   // 【R8.12.7】ログイン状態が戻るのを待ってから読む
   const [e,a,t,g]=await Promise.all([FB.employees().once("value"),FB.attendance().once("value"),FB.timecard().once("value"),FB.targetGrossHistory().once("value")]);
   const ev=e.val()||{};employees=(Array.isArray(ev)?ev.filter(Boolean):Object.values(ev));
   attendance=a.val()||{};timecardLive=t.val()||{};targetGrossHistory=g.val()||{};
