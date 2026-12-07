@@ -5851,12 +5851,20 @@ function applyFixed(key) {
     f = S.fixed[fi];
     for (si = 0; si < sessMap.length; si++) {
       if (!S.shifts[key][sessMap[si].s]) S.shifts[key][sessMap[si].s] = [];
+      if (sessMap[si].s === 'dinner' && !fixedInDinner(f)) continue;   // 【R8.12.7】ディナー未設定・17時前に終わる人はディナーに入れない
       arr = S.shifts[key][sessMap[si].s];
       found = false;
       for (k = 0; k < arr.length; k++) if (arr[k].name === f.name) { found = true; break; }
       if (!found) arr.push({name:f.name, start:f.start, end:f.end, pos:f[sessMap[si].pk]||f.pos||S.positions[0]||''});
     }
   }
+}
+
+// 【R8.12.7】固定スタッフをディナーに入れるか：ディナーのポジションが未設定、または終了が17:00より前（16時台以前）なら入れない
+function fixedInDinner(f) {
+  if (!f || !(f.posDinner || f.pos)) return false;
+  var e = String(f.end || '').split(':');
+  return (+e[0]) * 60 + (+e[1] || 0) >= 17 * 60;
 }
 
 function openShiftModal(date) {
@@ -6446,7 +6454,7 @@ function renderAdminOtherShop(key) {
     if (ed.indexOf(key) < 0) {
       [{s:'before',pk:'posBefore'},{s:'lunch',pk:'posLunch'},{s:'dinner',pk:'posDinner'}].forEach(function(m){
         var arr = toArr(sh[m.s]);
-        fx.forEach(function(f){ if (!arr.some(function(a){ return a.name === f.name; })) arr.push({name:f.name, start:f.start, end:f.end, pos:f[m.pk]||f.pos||ops[0]||''}); });
+        fx.forEach(function(f){ if (m.s === 'dinner' && !fixedInDinner(f)) return; if (!arr.some(function(a){ return a.name === f.name; })) arr.push({name:f.name, start:f.start, end:f.end, pos:f[m.pk]||f.pos||ops[0]||''}); });
         sh[m.s] = arr;
       });
     }
@@ -6660,11 +6668,11 @@ function addAdminShift() {
   // ランチのみの日はディナーに追加しない
   var dayStatus = dayStatusOf(key);
   // 営業前(〜10:45開始): before + lunch + dinner(ランチのみ以外)に自動反映
-  // ランチ帯(〜16:00開始): lunch + dinner(終了16:30以降かつランチのみ以外)
+  // ランチ帯(〜16:00開始): lunch + dinner(終了17:00以降かつランチのみ以外)【R8.12.7 16時台に終わる人はディナーに入れない】
   // ディナー帯(16:00超開始): dinnerのみ
   var addBefore = startTotal <= 10 * 60 + 45;
   var addLunch = startTotal <= 16 * 60 + 0;
-  var addDinner = (dayStatus !== 'lunch') && (endTotal >= 16 * 60 + 30);
+  var addDinner = (dayStatus !== 'lunch') && (endTotal >= 17 * 60);
 
   var k;
   if (addBefore) {
