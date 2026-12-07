@@ -6432,9 +6432,21 @@ function renderAdminOtherShop(key) {
   if (!db) { box.innerHTML = '<p class="muted">通信できないため表示できません</p>'; return; }
   box.innerHTML = '<p class="muted">読み込み中…</p>';
   var tok = ++_otherShopTok, base = SHOPS[oi].dbKey;
-  Promise.all([db.ref(base + '/shifts/' + key).once('value'), db.ref(base + '/dayStatus/' + key).once('value')]).then(function(r){
+  Promise.all([db.ref(base + '/shifts/' + key).once('value'), db.ref(base + '/dayStatus/' + key).once('value'),
+               db.ref(base + '/fixed').once('value'), db.ref(base + '/editedDays').once('value'), db.ref(base + '/positions').once('value')]).then(function(r){
     if (tok !== _otherShopTok) return;
     var sh = r[0].val() || {}, st = r[1].val() || (oi === 1 ? 'lunch' : 'open');
+    // その店で手を入れていない日は、固定スタッフを足して表示する（その店の画面と同じ見え方。保存はしない）【R8.12.7】
+    var toArr = function(v){ return !v ? [] : Array.isArray(v) ? v.filter(Boolean) : Object.keys(v).map(function(i){ return v[i]; }).filter(Boolean); };
+    var ed = toArr(r[3].val()), fx = toArr(r[2].val()), ops = toArr(r[4].val());
+    if (oi === 0) [{name:'青木',start:'08:00',end:'22:00'},{name:'原',start:'08:00',end:'22:00'},{name:'勘田',start:'08:00',end:'22:00'},{name:'小沼',start:'08:00',end:'22:00'}].forEach(function(df){ if (!fx.some(function(f){ return f.name === df.name; })) fx.push(df); });
+    if (ed.indexOf(key) < 0) {
+      [{s:'before',pk:'posBefore'},{s:'lunch',pk:'posLunch'},{s:'dinner',pk:'posDinner'}].forEach(function(m){
+        var arr = toArr(sh[m.s]);
+        fx.forEach(function(f){ if (!arr.some(function(a){ return a.name === f.name; })) arr.push({name:f.name, start:f.start, end:f.end, pos:f[m.pk]||f.pos||ops[0]||''}); });
+        sh[m.s] = arr;
+      });
+    }
     if (st === 'closed') { box.innerHTML = '<p class="muted">' + oName + 'は休業日です</p>'; return; }
     var sess = [{k:'before',l:'営業前',c:'var(--before)'},{k:'lunch',l:'ランチ',c:'var(--lunch)'},{k:'dinner',l:'ディナー',c:'var(--dinner)'}];
     if (st === 'lunch') sess = sess.filter(function(x){ return x.k !== 'dinner'; });
