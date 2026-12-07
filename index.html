@@ -3033,6 +3033,13 @@ function loadS() {
     }
     S._loaded = true; // 初回データ受信完了
     _saveSnap = _flatS(); // サーバーと同じ状態を記録（差分保存の基準）
+    // 【R8.12.7】マルコは今日以降の「通常営業」をいったん外し、デフォルトの「ランチのみ」に戻す（1回だけ）。ディナーが要る日は「＋ ディナー」で足す
+    if (currentShop === 1 && d && !d.dayStatusLunchMig) {
+      var mgToday = dKey(new Date()), mgN = 0;
+      Object.keys(S.dayStatus || {}).forEach(function(k){ if (k >= mgToday && S.dayStatus[k] === 'open') { delete S.dayStatus[k]; mgN++; } });
+      if (mgN) saveS();
+      db.ref(SHOPS[currentShop].dbKey + '/dayStatusLunchMig').set(true);
+    }
     renderCal();
     if (document.getElementById('page-admin').classList.contains('active')) renderAdmin();
     // Musubuログイン画面のスタッフリストを更新
@@ -5875,6 +5882,8 @@ function renderShiftModal() {
   for (si = 0; si < allSess.length; si++) {
     var sk = allSess[si].k, sl = allSess[si].l, sc = allSess[si].color;
     arr = (S.shifts[key] && S.shifts[key][sk]) ? S.shifts[key][sk] : [];
+    // 【R8.12.7】マルコのランチのみの日はディナー欄を出さない
+    if (sk === 'dinner' && currentShop === 1 && dayStatusOf(key) === 'lunch') continue;
     html += '<div style="font-size:12px;font-weight:700;color:' + sc + ';margin:12px 0 5px;padding:3px 0 3px 8px;border-left:3px solid ' + sc + '">' + sl + '</div>';
     if (!arr.length) { html += '<p class="muted" style="padding:4px 0 8px 8px">シフトがありません</p>'; continue; }
     html += '<table class="shift-tbl"><thead><tr><th>スタッフ</th><th>開始</th><th>終了</th><th>ポジション</th></tr></thead><tbody>';
@@ -6410,11 +6419,16 @@ function renderAdminModal() {
   tabsEl.innerHTML = '';
   var tabs = [{k:'before',l:'営業前',c:'ab'},{k:'lunch',l:'ランチ',c:'al'},{k:'dinner',l:'ディナー',c:'ad'}];
   // 【R8.11.15】ランチのみの日はディナーのタブを出さない（すでにディナーに人が入っている日だけ、消せるように残す）
+  // 【R8.12.7】マルコはランチのみの日のディナー枠を消す（入っていた人も外す）。必要な日は「＋ ディナー」で足す
+  var dinnerAddable = false;
   if (S.adminSelDate) {
     var amKey = dKey(S.adminSelDate), amSh = S.shifts[amKey] || {};
+    var amMarco = (typeof currentShop !== 'undefined' && currentShop === 1);
+    if (dayStatusOf(amKey) === 'lunch' && amMarco && (amSh.dinner || []).length) { amSh.dinner = []; saveS(); }
     if (dayStatusOf(amKey) === 'lunch' && !(amSh.dinner || []).length) {
       tabs = tabs.filter(function(t){ return t.k !== 'dinner'; });
       if (sess === 'dinner') { sess = 'lunch'; S.adminSess = 'lunch'; }
+      dinnerAddable = amMarco;
     }
   }
   var i;
@@ -6424,6 +6438,15 @@ function renderAdminModal() {
     t.textContent = tabs[i].l;
     (function(k){ t.onclick = function(){ S.adminSess = k; renderAdminModal(); }; })(tabs[i].k);
     tabsEl.appendChild(t);
+  }
+  if (dinnerAddable) {
+    var addD = document.createElement('button');
+    addD.className = 'sess-tab';
+    addD.style.borderStyle = 'dashed';
+    addD.textContent = '＋ ディナー';
+    addD.title = 'この日を通常営業にして、ディナーの枠を足します';
+    addD.onclick = function(){ S.adminSess = 'dinner'; var sel = document.getElementById('dayStatusSel'); if (sel) sel.value = 'open'; setDayStatus('open'); };
+    tabsEl.appendChild(addD);
   }
 
   // Fixed preview
