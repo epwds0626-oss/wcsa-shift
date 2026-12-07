@@ -774,6 +774,9 @@ function renderWrite(){
   h+='<div id="numsBox">'+numsHTML()+'</div>';
   h+=trendCardHTML();
   h+=tipHTML();
+  // 社長への情報共有（Musubuには流さない。社長と店長だけが見る）【R8.12.7 「最初に伝えること」から変更・今日のヒントの次へ移動】
+  h+='<div class="card"><h2>📩 社長への情報共有 <span class="note" style="font-weight:500">なければ空欄・Musubuには流れません</span></h2><div class="lead">スタッフの様子、シフト調整のお願い、社長への提言など。事故・けが・苦情・設備の故障もここに書いてください。</div>'+
+     '<textarea data-r="alert" rows="5" placeholder="例：〇〇さんが最近疲れている様子。来週のシフトを1日減らしたい／12月の金曜夜はホールが1人足りない。応援をお願いしたい／ランチの仕込み量を見直したい／20時ごろ製氷機が止まった。業者に明日の点検を依頼済み">'+esc(r.alert)+'</textarea></div>';
   // ★ 改善提案（メイン）
   h+='<div class="card main"><h2>💡 今日の改善提案</h2><div class="lead">今日いちばん「こうすれば良くなる」と思ったことを書いてください。小さなことで大丈夫です。数字を見て気づいたことも歓迎です。 <a href="#" onclick="openGuide(\'base\',\'kaizen\');return false" style="color:var(--accent);font-weight:800">改善の進め方を読む ›</a></div>'+
      '<div id="props">'+props.map(propHTML).join('')+'</div>'+
@@ -788,9 +791,6 @@ function renderWrite(){
         '<input type="text" data-fu-f="result" placeholder="結果（例：金曜に試して遅れゼロ）" value="'+esc(p.result)+'"></div></div>'});
     h+='</div>';
   }
-  // 社長への情報共有（Musubuには流さない。社長と店長だけが見る）【R8.12.7 「最初に伝えること」から変更】
-  h+='<div class="card"><h2>📩 社長への情報共有 <span class="note" style="font-weight:500">なければ空欄・Musubuには流れません</span></h2><div class="lead">スタッフの様子、シフト調整のお願い、社長への提言など。事故・けが・苦情・設備の故障もここに書いてください。</div>'+
-     '<textarea data-r="alert" rows="5" placeholder="例：〇〇さんが最近疲れている様子。来週のシフトを1日減らしたい／12月の金曜夜はホールが1人足りない。応援をお願いしたい／ランチの仕込み量を見直したい／20時ごろ製氷機が止まった。業者に明日の点検を依頼済み">'+esc(r.alert)+'</textarea></div>';
   // 今日の気づき（一つだけ・なんでもOK）
   h+='<div class="card"><h2>👀 今日の気づき <span class="note" style="font-weight:500">一つだけ</span></h2>'+
      '<div class="lead">良かったスタッフの行動、お客さまの声、直すべきオペレーションなど、気づいたことを一つ。なんでもOKです。</div>'+
