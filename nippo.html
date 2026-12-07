@@ -373,7 +373,7 @@ var SHOP={
   enya: {name:'本店',  mk:'honten', sk:'honten', shiftKey:'wcsa',  accent:'#b07d00', soft:'rgba(176,125,0,.12)'},
   marco:{name:'マルコ',mk:'marco',  sk:'marco',  shiftKey:'marco', accent:'#1a7fbf', soft:'rgba(26,127,191,.12)'}
 };
-var CHECKS=[['health','全員の体調確認をした'],['temp','冷蔵・冷凍庫の温度を記録した'],['safe','けが・事故はなかった（あれば「最初に伝えること」へ）'],['close','火の元・ガス・戸締りを確認した'],['punch','打刻漏れはない']];
+var CHECKS=[['health','全員の体調確認をした'],['temp','冷蔵・冷凍庫の温度を記録した'],['safe','けが・事故はなかった（あれば「社長への情報共有」へ）'],['close','火の元・ガス・戸締りを確認した'],['punch','打刻漏れはない']];
 var STATUS=['提案','採用・試行中','効果あり（定着）','効果なし（やめる）','保留','見送り'];
 var OPEN_ST={'提案':1,'採用・試行中':1,'保留':1};
 var DOW='日月火水木金土';
@@ -788,9 +788,9 @@ function renderWrite(){
         '<input type="text" data-fu-f="result" placeholder="結果（例：金曜に試して遅れゼロ）" value="'+esc(p.result)+'"></div></div>'});
     h+='</div>';
   }
-  // 最初に伝えること
-  h+='<div class="card"><h2>⚠️ 最初に伝えること <span class="note" style="font-weight:500">なければ空欄</span></h2><div class="lead">事故・けが・苦情・設備の故障など。「何が起きたか・今どうなっているか・何をしたか」の順で。</div>'+
-     '<textarea data-r="alert" placeholder="例：20時ごろ製氷機が止まった。今は動いているが異音あり。業者に明日の点検を依頼済み">'+esc(r.alert)+'</textarea></div>';
+  // 社長への情報共有（Musubuには流さない。社長と店長だけが見る）【R8.12.7 「最初に伝えること」から変更】
+  h+='<div class="card"><h2>📩 社長への情報共有 <span class="note" style="font-weight:500">なければ空欄・Musubuには流れません</span></h2><div class="lead">スタッフの様子、シフト調整のお願い、社長への提言など。事故・けが・苦情・設備の故障もここに書いてください。</div>'+
+     '<textarea data-r="alert" rows="5" placeholder="例：〇〇さんが最近疲れている様子。来週のシフトを1日減らしたい／12月の金曜夜はホールが1人足りない。応援をお願いしたい／ランチの仕込み量を見直したい／20時ごろ製氷機が止まった。業者に明日の点検を依頼済み">'+esc(r.alert)+'</textarea></div>';
   // 今日の気づき（一つだけ・なんでもOK）
   h+='<div class="card"><h2>👀 今日の気づき <span class="note" style="font-weight:500">一つだけ</span></h2>'+
      '<div class="lead">良かったスタッフの行動、お客さまの声、直すべきオペレーションなど、気づいたことを一つ。なんでもOKです。</div>'+
@@ -943,7 +943,7 @@ async function renderList(){
   ks.forEach(function(k){var r=all[k]||{},ps=(r.proposals&&(Array.isArray(r.proposals)?r.proposals:Object.values(r.proposals)))||[];
     var d=new Date(+k.slice(0,4),+k.slice(4,6)-1,+k.slice(6,8));
     h+='<div class="list-item" onclick="openDate(\''+k+'\')"><div class="d">'+(+k.slice(4,6))+'/'+(+k.slice(6,8))+'（'+DOW[d.getDay()]+'）<div class="note">'+esc(r.author||'')+'</div></div><div class="p">'+
-      (r.alert?'<div><span class="chip c">要連絡</span> '+esc(r.alert.slice(0,40))+'</div>':'')+
+      (r.alert?'<div><span class="chip c">社長へ</span> '+esc(r.alert.slice(0,40))+'</div>':'')+
       (ps.length?ps.map(function(p){return '<div>💡 '+esc(p.title||'（タイトルなし）')+' <span class="chip a">'+esc(p.status||'提案')+'</span>'+(p.needDecision&&(p.status||'提案')==='提案'?' <span class="chip w">判断待ち</span>':'')+'</div>'}).join(''):'<div class="note">提案なし</div>')+
       (r.snap&&r.snap.S!=null?'<div class="note">売上 '+yen(r.snap.S)+(r.snap.O!=null?'　営業利益 '+yen(r.snap.O):'')+'</div>':'')+
       (r.ownerComment?'<div class="note" style="color:var(--ok)">📝 代表から返信あり</div>':'')+
