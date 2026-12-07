@@ -1031,6 +1031,7 @@ nav{display:flex;gap:2px}
         </select>
         <button class="btn btn-s" style="font-size:11px;padding:5px 10px" onclick="copyFromPrevDay()">📋 前日コピー</button>
         <button class="btn btn-s" style="font-size:11px;padding:5px 10px" onclick="copyFromDatePicker()">📅 日付指定コピー</button>
+        <button class="btn btn-s" style="font-size:11px;padding:5px 10px;font-weight:700" onclick="openAdminNextDay()" title="次の日のシフトを作る">次の日 ›</button>
         <button class="btn btn-b" onclick="exportDayPDF('admin')">📄 PDF</button>
         <button class="close-btn" onclick="closeModal('adminModal')">&#10005;</button>
       </div>
@@ -1041,6 +1042,8 @@ nav{display:flex;gap:2px}
     <div id="adminFixedPrev"></div>
     <div class="sec-label">💬 希望一覧</div>
     <div id="adminWishPrev"></div>
+    <div class="sec-label" id="adminOtherLbl">🔁 もう一方の店のシフト</div>
+    <div id="adminOtherShift"></div>
     <div class="sec-label">📋 現在のシフト</div>
     <div id="adminShiftWrap"></div>
     <div class="add-sec">
@@ -6409,7 +6412,43 @@ function openAdminModal(date) {
   fillSel(document.getElementById('asEnd'), TIMES, '15:00');
   fillSel(document.getElementById('asPos'), S.positions);
   renderAdminModal();
+  renderAdminOtherShop(key);
   document.getElementById('adminModal').classList.add('open');
+  var mb = document.querySelector('#adminModal .modal'); if (mb) mb.scrollTop = 0;
+}
+// 【R8.12.7】次の日のシフトを作る
+function openAdminNextDay() {
+  if (!S.adminSelDate) return;
+  var d = S.adminSelDate;
+  openAdminModal(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
+}
+// 【R8.12.7】もう一方の店（本店⇔マルコ）の同じ日のシフトを表示（見るだけ）
+var _otherShopTok = 0;
+function renderAdminOtherShop(key) {
+  var box = document.getElementById('adminOtherShift'), lbl = document.getElementById('adminOtherLbl');
+  if (!box) return;
+  var oi = currentShop === 0 ? 1 : 0, oName = SHOPS[oi].name;
+  if (lbl) lbl.textContent = '🔁 ' + oName + 'のこの日のシフト（見るだけ）';
+  if (!db) { box.innerHTML = '<p class="muted">通信できないため表示できません</p>'; return; }
+  box.innerHTML = '<p class="muted">読み込み中…</p>';
+  var tok = ++_otherShopTok, base = SHOPS[oi].dbKey;
+  Promise.all([db.ref(base + '/shifts/' + key).once('value'), db.ref(base + '/dayStatus/' + key).once('value')]).then(function(r){
+    if (tok !== _otherShopTok) return;
+    var sh = r[0].val() || {}, st = r[1].val() || (oi === 1 ? 'lunch' : 'open');
+    if (st === 'closed') { box.innerHTML = '<p class="muted">' + oName + 'は休業日です</p>'; return; }
+    var sess = [{k:'before',l:'営業前',c:'var(--before)'},{k:'lunch',l:'ランチ',c:'var(--lunch)'},{k:'dinner',l:'ディナー',c:'var(--dinner)'}];
+    if (st === 'lunch') sess = sess.filter(function(x){ return x.k !== 'dinner'; });
+    var h = '', n = 0;
+    sess.forEach(function(x){
+      var arr = sh[x.k] || []; if (!Array.isArray(arr)) arr = Object.keys(arr).map(function(i){ return arr[i]; }).filter(Boolean);
+      if (!arr.length) return;
+      h += '<div style="font-size:11px;font-weight:700;color:' + x.c + ';margin:6px 0 4px">' + x.l + '</div>';
+      arr.forEach(function(a){ n++;
+        h += '<div class="wish-ref">👤 <strong>' + a.name + '</strong><span class="tbadge" style="font-size:12px">' + a.start + '〜' + a.end + '</span>' + (a.pos ? '<span class="pbadge">' + a.pos + '</span>' : '') + '</div>';
+      });
+    });
+    box.innerHTML = n ? h : '<p class="muted">' + oName + 'のこの日のシフトはまだありません</p>';
+  }).catch(function(){ if (tok === _otherShopTok) box.innerHTML = '<p class="muted">読み込めませんでした</p>'; });
 }
 
 function renderAdminModal() {
