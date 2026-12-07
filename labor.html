@@ -1169,7 +1169,9 @@ function cmpCols(){
   if(cmpIsAn())return anCmpCols();
   const y=cmpLastDay();
   if(cmpMode==="day"){
-    if(!cmpDay||cmpDay>y)cmpDay=y;
+    // 1日の比較は今日まで選べる。最初は今日を表示（売上がまだなら売上は「—」、人件費はシフト・打刻からの見込み）【修正 R8.12.7 常に前日になっていた】
+    const td=dstr(new Date());
+    if(!cmpDay||cmpDay>td)cmpDay=td;
     return CMP_COLS.map(([lb,n])=>{const d=cmpBack(cmpDay,n);return {lb,n,ds:[d]}});
   }
   const ymY=y.slice(0,7);
@@ -1400,14 +1402,14 @@ function renderCmp(){
   const warns=cols.map((c,i)=>C[i].warn.length?`${c.lb}（${isDay?c.ds[0].slice(5):an?c.ds[0].slice(0,7)+"〜"+c.ds[c.ds.length-1].slice(0,7):+c.ds[0].slice(5,7)+"月"}）：${C[i].warn.join("・")}`:"").filter(Boolean);
   const stBtn=["全社","本店","マルコ"].map(s=>`<button type="button" data-cs="${s}"${s===cmpStore?' class="on"':""}>${s}</button>`).join("");
   const mdBtn=[["day","1日"],["month","月"]].map(([k,t])=>`<button type="button" data-cm="${k}"${k===cmpMode?' class="on"':""}>${t}</button>`).join("");
-  const nextOff=an?true:isDay?cmpDay>=y:cmpMonth>=y.slice(0,7);
+  const nextOff=an?true:isDay?cmpDay>=dstr(new Date()):cmpMonth>=y.slice(0,7);
   const fyA=annualFY||fyOf();
   const anBtn=[["fy","年度"],["q","四半期"]].map(([k,t])=>`<button type="button" data-am="${k}"${k===anCmpMode?' class="on"':""}>${t}</button>`).join("");
   const qBtn=[1,2,3,4].map(q=>{const a=anQStart(fyA,q), m=+a.slice(5,7);return `<button type="button" data-aq="${q}"${q===anCmpQ?' class="on"':""}${a>y?" disabled":""}>Q${q}（${m}〜${(m+1)%12+1}月）</button>`}).join("");
   box.innerHTML=`<div class="toolbar">
       ${an?`<span class="seg">${anBtn}</span>${anCmpMode==="q"?`<span class="seg">${qBtn}</span>`:`<span class="note">${fyA}年度（${fyA-1}年10月〜${fyA}年9月）。年度は上の ‹ › で切り替え</span>`}`:`<span class="seg">${mdBtn}</span>
       <span class="datenav"><span class="pnav dark"><button type="button" id="cmpPrev" aria-label="${isDay?"前の日":"前の月"}">‹</button></span>
-      ${isDay?`<label class="note" for="cmpDate">比べる日 <input id="cmpDate" type="date" value="${iso(cmpDay)}" max="${iso(y)}" style="width:auto"></label>`
+      ${isDay?`<label class="note" for="cmpDate">比べる日 <input id="cmpDate" type="date" value="${iso(cmpDay)}" max="${iso(dstr(new Date()))}" style="width:auto"></label>`
         :`<label class="note" for="cmpDate">比べる月 <input id="cmpDate" type="month" value="${cmpMonth.replace("/","-")}" max="${y.slice(0,7).replace("/","-")}" style="width:auto"></label>`}
       <span class="pnav dark"><button type="button" id="cmpNext" aria-label="${isDay?"次の日":"次の月"}"${nextOff?" disabled":""}>›</button></span></span>`}
       <button class="btn sm" type="button" id="cmpReload" style="margin-top:0">再取得</button>
