@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>今日のコラム</title>
+<!--
+  今日のコラム【追加 R8.12.08】
+  ・データは column-data.js（WCSA_COLUMNS）。START の日を1本目に、日本時間で1日1本ずつ読めるコラムが増える
+  ・全部出し終わったら1本目から回る。まだ公開日が来ていないコラムは表示しない
+  ・既読の印はこの端末だけに保存（消えても困らない）
+-->
+<style>
+:root{
+  --bg:#f4efe6; --surface:#fff; --ink:#1f2430; --ink2:#5b5f6b; --ink3:#8a8f9b;
+  --line:#e3dacb; --gold:#8a6d3b; --navy:#1f2a44; --enya:#3b3f8f; --marco:#b5462a; --both:#1f6b56;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--ink);font-family:'Hiragino Sans','Yu Gothic','Noto Sans JP',sans-serif;-webkit-font-smoothing:antialiased}
+body{font-size:16px;line-height:1.85}
+.top{position:sticky;top:0;z-index:20;background:rgba(244,239,230,.96);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.top-in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 16px}
+.back{border:1px solid var(--line);background:#fff;color:var(--ink2);height:36px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer}
+.top h1{font-size:17px;font-weight:900;letter-spacing:.06em}
+.top .date{margin-left:auto;font-size:13px;color:var(--ink3);font-weight:700}
+main{max-width:760px;margin:0 auto;padding:18px 16px 60px}
+.kick{font-size:13px;font-weight:800;letter-spacing:.16em;color:var(--gold)}
+.card{background:var(--surface);border-radius:20px;padding:24px 22px;box-shadow:0 2px 14px rgba(40,30,10,.06);margin-top:8px}
+.no{display:inline-block;background:var(--navy);color:#f2c879;font-size:13px;font-weight:900;border-radius:99px;padding:3px 12px;letter-spacing:.06em}
+.card h2{font-size:26px;line-height:1.4;font-weight:900;margin:12px 0 10px}
+.lead{background:#fbf6ea;border-left:6px solid var(--gold);border-radius:10px;padding:12px 14px;font-size:17px;font-weight:700;line-height:1.7}
+.body p{margin-top:14px}
+.sec{margin-top:22px}
+.sec h3{font-size:15px;font-weight:900;color:var(--ink2);letter-spacing:.08em;margin-bottom:8px}
+.ex{border-radius:12px;padding:10px 14px;margin-bottom:8px;font-size:15px;line-height:1.75}
+.ex b{display:inline-block;font-size:12px;color:#fff;border-radius:6px;padding:1px 8px;margin-right:6px;vertical-align:1px}
+.ex.enya{background:#eef0fb}.ex.enya b{background:var(--enya)}
+.ex.marco{background:#fbefe9}.ex.marco b{background:var(--marco)}
+.ex.both{background:#e9f4ef}.ex.both b{background:var(--both)}
+.try{background:var(--navy);color:#fff;border-radius:14px;padding:14px 16px;font-size:16px;line-height:1.75}
+.try .l{color:#f2c879;font-size:13px;font-weight:900;letter-spacing:.12em;display:block;margin-bottom:4px}
+.q{border:2px dashed var(--line);border-radius:14px;padding:12px 16px;font-size:16px;color:var(--ink)}
+.q .l{color:var(--gold);font-size:13px;font-weight:900;letter-spacing:.12em;display:block;margin-bottom:2px}
+.read{margin-top:18px;width:100%;height:48px;border-radius:12px;border:none;background:#e8dfcc;color:var(--ink);font-size:16px;font-weight:900;cursor:pointer}
+.read.done{background:#dbeee3;color:var(--both)}
+.list{margin-top:30px}
+.list h3{font-size:16px;font-weight:900;margin-bottom:10px}
+.li{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;font-family:inherit}
+.li .n{flex:0 0 auto;font-size:12px;font-weight:900;color:var(--ink3);min-width:44px}
+.li .tt{flex:1;font-size:15px;font-weight:700;color:var(--ink);line-height:1.5}
+.li .ck{flex:0 0 auto;font-size:12px;font-weight:900;color:var(--both)}
+.li.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(138,109,59,.2)}
+.note{font-size:13px;color:var(--ink3);margin-top:14px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in">
+  <button class="back" type="button" onclick="goHome()">‹ 戻る</button>
+  <h1>今日のコラム</h1>
+  <div class="date" id="today"></div>
+</div></div>
+<main>
+  <div class="kick" id="kick">TODAY</div>
+  <article class="card" id="card"></article>
+  <section class="list">
+    <h3>これまでのコラム</h3>
+    <div id="list"></div>
+    <div class="note" id="note"></div>
+  </section>
+</main>
+<script src="column-data.js?v=20261208"></script>
+<script>
+function goHome(){try{if(window.parent&&window.parent!==window&&typeof window.parent.switchMode==='function'){window.parent.switchMode('shift');return}}catch(e){}location.href='./'}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+// 日本時間の「今日」を YYYY-MM-DD の日数で数える
+function jstDayNum(d){var t=d.getTime()+9*3600*1000;return Math.floor(t/86400000)}
+function ymdDayNum(s){var p=s.split('-');return Math.floor(Date.UTC(+p[0],+p[1]-1,+p[2])/86400000)}
+var COLS=window.WCSA_COLUMNS||[], N=COLS.length;
+var dayIdx=jstDayNum(new Date())-ymdDayNum(window.WCSA_COLUMN_START||'2026-12-08'); // 0 = 1本目の日
+var released=Math.max(0,Math.min(N,dayIdx+1));           // 公開済みの本数（1周目）
+var todayI=dayIdx<0?-1:(dayIdx%N);                        // 今日のコラム（全部出たら1本目から回る）
+var lap=dayIdx<0?0:Math.floor(dayIdx/N)+1;
+var READ={};try{READ=JSON.parse(localStorage.getItem('wcsa_col_read')||'{}')}catch(e){}
+function saveRead(){try{localStorage.setItem('wcsa_col_read',JSON.stringify(READ))}catch(e){}}
+var shown=todayI;
+function exHTML(s){var m=s.match(/^【(本店|マルコ|共通)】(.*)$/);if(!m)return '<div class="ex both">'+esc(s)+'</div>';
+  var c=m[1]==='本店'?'enya':(m[1]==='マルコ'?'marco':'both');return '<div class="ex '+c+'"><b>'+m[1]+'</b>'+esc(m[2])+'</div>'}
+function render(){
+  var d=new Date(Date.now()+9*3600*1000);
+  document.getElementById('today').textContent=(d.getUTCMonth()+1)+'月'+d.getUTCDate()+'日';
+  var card=document.getElementById('card');
+  if(shown<0||!N){card.innerHTML='<p>コラムは '+esc(window.WCSA_COLUMN_START)+' から始まります。</p>';document.getElementById('kick').textContent='COMING SOON';return}
+  var c=COLS[shown];
+  document.getElementById('kick').textContent=shown===todayI?'TODAY ／ 今日のコラム':'BACK NUMBER ／ これまでのコラム';
+  var h='<span class="no">No.'+(shown+1)+'</span><h2>'+esc(c.t)+'</h2><div class="lead">'+esc(c.lead)+'</div><div class="body">';
+  c.body.forEach(function(p){h+='<p>'+esc(p)+'</p>'});
+  h+='</div><div class="sec"><h3>具体例</h3>'+c.ex.map(exHTML).join('')+'</div>';
+  h+='<div class="sec"><div class="try"><span class="l">今日やってみること</span>'+esc(c.try)+'</div></div>';
+  h+='<div class="sec"><div class="q"><span class="l">考えてみよう</span>'+esc(c.q)+'</div></div>';
+  var r=!!READ[shown+1];
+  h+='<button type="button" class="read'+(r?' done':'')+'" onclick="toggleRead()">'+(r?'✓ 読みました':'読んだら押す')+'</button>';
+  card.innerHTML=h;
+  // 一覧（公開済みだけ。新しい順）
+  var upto=lap>1?N:released, L='';
+  for(var i=upto-1;i>=0;i--){var x=COLS[i];
+    L+='<button type="button" class="li'+(i===shown?' on':'')+'" onclick="pick('+i+')"><span class="n">No.'+(i+1)+(i===todayI?'<br>今日':'')+'</span><span class="tt">'+esc(x.t)+'</span><span class="ck">'+(READ[i+1]?'✓':'')+'</span></button>'}
+  document.getElementById('list').innerHTML=L;
+  document.getElementById('note').textContent=lap>1?('全'+N+'本を読み終えたので、1本目からもう一度回っています（'+lap+'周目）。新しいコラムは順次追加します。'):('毎日1本ずつ増えていきます（全'+N+'本）。');
+}
+function pick(i){shown=i;render();window.scrollTo({top:0,behavior:'smooth'})}
+function toggleRead(){var k=shown+1;if(READ[k])delete READ[k];else READ[k]=1;saveRead();render()}
+render();
+</script>
+</body>
+</html>
