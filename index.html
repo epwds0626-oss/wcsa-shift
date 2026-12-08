@@ -359,6 +359,7 @@ nav{display:flex;gap:2px}
       <button class="shop-btn" id="modeKaizen" onclick="switchMode('kaizen')">改善</button>
       <button class="shop-btn" id="modeShiire" onclick="switchMode('shiire')">仕入帳</button>
       <button class="shop-btn" id="modeChosa" onclick="switchMode('chosa')">市場調査</button>
+      <button class="shop-btn" id="modeColumn" onclick="switchMode('column')">コラム</button>
     </div>
     <nav style="margin-left:auto;flex-shrink:0;">
       <button class="nav-btn active" id="nav0" onclick="showPage('calendar')">カレンダー</button>
@@ -556,6 +557,38 @@ nav{display:flex;gap:2px}
     <div class="cal-head">水</div><div class="cal-head">木</div><div class="cal-head">金</div>
     <div class="cal-head">土</div>
   </div>
+  <!-- 今日のコラム（カレンダーの下に今日の1本を表示、タップで全文）【追加 R8.12.08】 -->
+  <section class="tcol" id="tcol" style="display:none" onclick="switchMode('column')" role="button" tabindex="0" aria-label="今日のコラムを読む">
+    <div class="tcol-k">今日のコラム <span id="tcolNo"></span></div>
+    <div class="tcol-t" id="tcolT"></div>
+    <div class="tcol-l" id="tcolL"></div>
+    <div class="tcol-try"><b>今日やってみること</b><span id="tcolTry"></span></div>
+    <div class="tcol-go">全文を読む ›</div>
+  </section>
+  <style>
+  .tcol{margin:24px 0 0;padding:18px 20px;background:#1f2a44;color:#fff;border-radius:16px;cursor:pointer;box-shadow:0 4px 18px rgba(20,25,40,.12)}
+  .tcol-k{font-size:12px;font-weight:900;letter-spacing:.14em;color:#f2c879}
+  .tcol-t{font-size:20px;font-weight:900;line-height:1.4;margin-top:6px}
+  .tcol-l{font-size:14px;line-height:1.7;color:#d8dcea;margin-top:6px}
+  .tcol-try{margin-top:10px;background:rgba(255,255,255,.08);border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.7}
+  .tcol-try b{display:block;color:#f2c879;font-size:11px;letter-spacing:.12em}
+  .tcol-go{margin-top:10px;text-align:right;font-size:13px;font-weight:900;color:#f2c879}
+  @media (max-width:560px){.tcol{padding:14px 14px}.tcol-t{font-size:18px}}
+  </style>
+  <script src="column-data.js?v=20261208"></script>
+  <script>
+  (function(){try{
+    var C=window.WCSA_COLUMNS||[],N=C.length;if(!N)return;
+    var p=(window.WCSA_COLUMN_START||'2026-12-08').split('-');
+    var idx=Math.floor((Date.now()+9*3600*1000)/86400000)-Math.floor(Date.UTC(+p[0],+p[1]-1,+p[2])/86400000);
+    if(idx<0)return;var i=idx%N,c=C[i];
+    document.getElementById('tcolNo').textContent='No.'+(i+1);
+    document.getElementById('tcolT').textContent=c.t;
+    document.getElementById('tcolL').textContent=c.lead;
+    document.getElementById('tcolTry').textContent=c.try;
+    document.getElementById('tcol').style.display='block';
+  }catch(e){}})();
+  </script>
   <!-- スタッフ勉強会「1%の力」【追加 R8.11.23】 カレンダーの下に6枚を横スクロールで表示。画像はこのファイルに埋め込み（WebP）。タップで大きく表示 -->
   <section class="lec" aria-label="スタッフ勉強会 1%の力">
     <div class="lec-h">
@@ -1121,6 +1154,11 @@ nav{display:flex;gap:2px}
 <!-- ===== 市場調査（chosa.html・スタッフの任意投稿、3人全員一致で会計の30%を研修費精算）【追加 R8.12.01】 ===== -->
 <div id="chosa-wrapper" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:200;overflow:hidden;background:#eef1f3;">
   <iframe id="chosa-frame" title="市場調査" style="width:100%;height:100%;border:none;background:#eef1f3"></iframe>
+</div>
+
+<!-- ===== 今日のコラム（column.html＋column-data.js・スタッフ全員向け、1日1本ずつ増える）【追加 R8.12.08】 ===== -->
+<div id="column-wrapper" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:200;overflow:hidden;background:#f4efe6;">
+  <iframe id="column-frame" title="今日のコラム" style="width:100%;height:100%;border:none;background:#f4efe6"></iframe>
 </div>
 
 <div id="musubu-wrapper" style="display:none;position:fixed;top:82px;left:0;right:0;bottom:0;z-index:50;overflow:hidden;">
@@ -2516,7 +2554,7 @@ var SHOPS = [
 var currentShop = 0;
 
 window.addEventListener('resize', function(){
-  ['fish-wrapper','study-wrapper','cooking-wrapper','otoshi-wrapper','manual-wrapper','labor-wrapper','shikomi-wrapper','nippo-wrapper','kaizen-wrapper','shiire-wrapper','chosa-wrapper'].forEach(function(id){
+  ['fish-wrapper','study-wrapper','cooking-wrapper','otoshi-wrapper','manual-wrapper','labor-wrapper','shikomi-wrapper','nippo-wrapper','kaizen-wrapper','shiire-wrapper','chosa-wrapper','column-wrapper'].forEach(function(id){
     var fw = document.getElementById(id);
     if (fw && fw.style.display === 'block') {
       fw.style.top = '0';
@@ -2531,7 +2569,7 @@ function switchMode(mode, shopIdx) {
   var pdfBtn = document.querySelector('.pdf-btn');
 
   // 全モードボタンをリセット
-  ['modeShift','modeMusubu','modeChallenge','modeFish','modeStudy','modeCooking','modeOtoshi','modeManual','modeShikomi','modeNippo','modeKaizen','modeShiire','modeChosa'].forEach(function(id) {
+  ['modeShift','modeMusubu','modeChallenge','modeFish','modeStudy','modeCooking','modeOtoshi','modeManual','modeShikomi','modeNippo','modeKaizen','modeShiire','modeChosa','modeColumn'].forEach(function(id) {
     var el = document.getElementById(id);
     if (el) { el.className = 'shop-btn'; el.style.cssText = ''; }
   });
@@ -2559,6 +2597,30 @@ function switchMode(mode, shopIdx) {
   if (shiireWrapper) shiireWrapper.style.display = 'none';
   var chosaWrapper = document.getElementById('chosa-wrapper');
   if (chosaWrapper) chosaWrapper.style.display = 'none';
+  var columnWrapper = document.getElementById('column-wrapper');
+  if (columnWrapper) columnWrapper.style.display = 'none';
+
+  // 今日のコラム【追加 R8.12.08】：スタッフ全員が読める（パスワードなし）。開くたびに最新を読み込む
+  if (mode === 'column') {
+    if (musubuWrapper) musubuWrapper.style.display = 'none';
+    var mainHeaderCl = document.getElementById('main-header');
+    if (mainHeaderCl) mainHeaderCl.style.display = 'none';
+    var clf = document.getElementById('column-frame');
+    if (clf) clf.setAttribute('src', 'column.html?shop=' + ((shopIdx !== undefined ? shopIdx : currentShop) === 1 ? 'marco' : 'enya') + '&v=' + Date.now()); // GitHub Pagesのキャッシュ対策
+    if (columnWrapper) {
+      columnWrapper.style.top = '0';
+      columnWrapper.style.height = window.innerHeight + 'px';
+      columnWrapper.style.display = 'block';
+    }
+    ['page-calendar','page-wish','page-admin','page-admin-lock','page-challenge'].forEach(function(id){
+      var el = document.getElementById(id); if (el) el.style.display = 'none';
+    });
+    if (headerNav) headerNav.style.display = 'none';
+    if (pdfBtn) pdfBtn.style.display = 'none';
+    var mcl = document.getElementById('modeColumn');
+    if (mcl) { mcl.className = 'shop-btn active'; mcl.style.cssText = 'background:var(--accent);color:#0a0a0f'; }
+    return;
+  }
 
   // 市場調査【追加 R8.12.01】：スタッフ全員が見て投稿できる。審査は社長（管理者ログイン）・店長・佳澄。開くたびに最新を読み込む
   if (mode === 'chosa') {
