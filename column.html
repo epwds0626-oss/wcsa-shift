@@ -66,7 +66,6 @@ main{max-width:760px;margin:0 auto;padding:18px 16px 60px}
   <section class="list">
     <h3>これまでのコラム</h3>
     <div id="list"></div>
-    <div class="note" id="note"></div>
   </section>
 </main>
 <script src="column-data.js?v=20261208"></script>
@@ -106,7 +105,6 @@ function render(){
   for(var i=upto-1;i>=0;i--){var x=COLS[i];
     L+='<button type="button" class="li'+(i===shown?' on':'')+'" onclick="pick('+i+')"><span class="n">No.'+(i+1)+(i===todayI?'<br>今日':'')+'</span><span class="tt">'+esc(x.t)+'</span><span class="ck">'+(READ[i+1]?'✓':'')+'</span></button>'}
   document.getElementById('list').innerHTML=L;
-  document.getElementById('note').textContent=lap>1?('全'+N+'本を読み終えたので、1本目からもう一度回っています（'+lap+'周目）。新しいコラムは順次追加します。'):('毎日1本ずつ増えていきます（全'+N+'本）。');
 }
 function pick(i){shown=i;render();window.scrollTo({top:0,behavior:'smooth'})}
 function toggleRead(){var k=shown+1;if(READ[k])delete READ[k];else READ[k]=1;saveRead();render()}
