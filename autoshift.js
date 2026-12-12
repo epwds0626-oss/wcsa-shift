@@ -32,6 +32,19 @@
     defaultLunch: ['10:30', '15:00'],
     defaultDinner: ['17:30', '21:30'],
     defaultAll: ['10:30', '21:30'],
+    // 忙しい日（三連休以上の初日・中日、GW・お盆・年末年始、大洗の「影響大」のイベント）は、
+    // 土曜の顔ぶれで組み、昼の枠を1つ増やし、ディナーは忙しい土曜（土曜の上から4分の1）の人数にする
+    busyLongWeekend: true,                // 三連休以上の初日・中日を忙しい日にする
+    busyPeriods: [['04-29', '05-05', 'GW'], ['08-13', '08-16', 'お盆'], ['12-30', '01-03', '年末年始']],
+    busyExtraSlots: [{ start: '11:00', kind: 'any' }],
+    busyDinnerQuantile: 0.75,
+    // 昨年の売上の実績：昨年のその日を、昨年の同じ時期（前後4週）のふだんの土曜の平均と比べて、
+    //   1.2倍以上 → 忙しい日 ／ 1.4倍以上 → とても忙しい日（昼をもう1人、ディナーをもう1人）
+    // GW・お盆・年末年始と、日付の決まった祝日（元日・建国記念の日など）は昨年の同じ日付、
+    // それ以外（成人の日のように日付が動く祝日も）は52週前の同じ曜日と比べる
+    lastYearBusy: 1.2,
+    lastYearVeryBusy: 1.4,
+    veryBusyExtraSlots: [{ start: '10:30', kind: 'any' }],
     targetRate: 28,                       // 人件費率の目標（％）。売上は本店＋FishHackで見る
     // シフトの名前と、日別人件費ページの単価（給与システムの氏名）の名前が違う人
     nameAlias: { 'タオ': 'TRAN THI THAO', 'マガル': 'SOTI MAGAR BISHNU', '佳澄': '清水 佳澄' }
@@ -51,6 +64,7 @@
   };
 
   // ---- 時刻・日付の小道具 ----
+  function mdOf(d) { return pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function toMin(t) { var p = String(t || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function keyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -142,7 +156,7 @@
       var dinRank = names.filter(function (n) { return L.ppl[n].din > 0; }).sort(function (a, b) { return L.ppl[b].din - L.ppl[a].din; }).map(function (n) {
         var P = L.ppl[n]; return { holder: n, start: topKey(P.dStart), end: topKey(P.dEnd), pos: topKey(P.dPos) || '', freq: P.din, of: L.dinTot.length, dinner: true };
       });
-      tmpl[dw] = { days: L.days, dinTarget: dinTarget, dinRank: dinRank, ppl: L.ppl };
+      tmpl[dw] = { days: L.days, dinTarget: dinTarget, dinRank: dinRank, ppl: L.ppl, dinTot: L.dinTot };
     });
     return { tmpl: tmpl, person: person, cap: cap, fixedNames: fixedNames, from: from, to: to };
   }
@@ -186,6 +200,49 @@
     return sh;
   }
 
+  // ---- 忙しい日を見分ける ----
+  // events: [{s:'YYYY-MM-DD', e:'YYYY-MM-DD', t:'名前', area:'大洗'|'全国', lv:1〜3}]
+  // 戻り値：忙しくなければ null、忙しければ理由の文
+  function isOffDay(d) { return d.getDay() === 0 || d.getDay() === 6 || isHoliday(d); }
+  // sales: {YYYYMMDD:{sales}}（本店の日別売上）。渡すと昨年の実績も見る
+  // 戻り値：{level: 0（ふつう）|1（忙しい）|2（とても忙しい）, why: 理由の文}
+  function inPeriod(md, p) { return p[0] <= p[1] ? (md >= p[0] && md <= p[1]) : (md >= p[0] || md <= p[1]); }
+  function busyInfo(d, events, rules, sales, today) {
+    rules = rules || AUTO_RULES;
+    var k = keyOf(d), md = mdOf(d), why = [], level = 0;
+    // 三連休以上（土日・祝日の並び）の初日と中日。最終日は日曜と同じく、ふつうの扱い
+    if (rules.busyLongWeekend !== false && isOffDay(d)) {
+      var a = d, b = d;
+      while (isOffDay(addDays(a, -1))) a = addDays(a, -1);
+      while (isOffDay(addDays(b, 1))) b = addDays(b, 1);
+      var len = Math.round((b - a) / 86400000) + 1;
+      if (len >= 3 && keyOf(d) !== keyOf(b)) why.push(len + '連休の' + (keyOf(d) === keyOf(a) ? '初日' : '中日'));
+    }
+    var inBusyPeriod = false;
+    (rules.busyPeriods || []).forEach(function (p) { if (inPeriod(md, p)) { why.push(p[2]); inBusyPeriod = true; } });
+    (events || []).forEach(function (e) {
+      if (e && (e.lv || 1) >= 3 && e.area !== '全国' && k >= e.s && k <= (e.e || e.s)) why.push(e.t);
+    });
+    if (why.length) level = 1;
+    // 昨年の実績
+    if (sales) {
+      var sv = function (x) { return num((sales[keyOf(x).replace(/-/g, '')] || {}).sales); };
+      var same = new Date(d.getFullYear() - 1, d.getMonth(), d.getDate());
+      var ly = (inBusyPeriod || (isHoliday(d) && isHoliday(same))) ? same : addDays(d, -364);
+      var lv = sv(ly), sat = [];
+      for (var i = -28; i <= 28; i++) { var y = addDays(ly, i); if (y.getDay() === 6 && !isHoliday(y) && sv(y) > 0) sat.push(sv(y)); }
+      var avg = sat.length ? sat.reduce(function (p, q) { return p + q; }, 0) / sat.length : 0;
+      if (lv > 0 && avg > 0) {
+        var r = lv / avg;
+        if (r >= rules.lastYearBusy) {
+          level = Math.max(level, r >= rules.lastYearVeryBusy ? 2 : 1);
+          why.push('昨年の' + (ly.getMonth() + 1) + '/' + ly.getDate() + 'は売上' + Math.round(lv / 1000) / 10 + '万円（その頃の土曜の' + Math.round(r * 100) + '%）');
+        }
+      }
+    }
+    return { level: level, why: why.join('・') };
+  }
+
   // ---- たたき台を作る ----
   // opt: {data, dates:[key...], today, wishes, busy:{key:{name:[start,end]}}, positions, rules}
   function build(opt) {
@@ -219,7 +276,9 @@
       var lunchOnly = st === 'lunch', dw = patternDow(d), wk = weekKey(d);
       var weekend = d.getDay() === 0 || d.getDay() === 6 || isHoliday(d);
       // その曜日の過去がないとき（木曜を営業にした日など）は、近い曜日の傾向を使う
-      var T = K.tmpl[dw] || (weekend ? K.tmpl[0] || K.tmpl[6] : K.tmpl[5] || K.tmpl[1] || K.tmpl[2]), wish = wishBy[k] || {}, busy = (opt.busy && opt.busy[k]) || {};
+      var bi = busyInfo(d, opt.events, rules, opt.sales, opt.today), busy_ = bi.level ? bi.why : null;
+      // 忙しい日は土曜の顔ぶれ（いつもの人・時間・ポジション）で組む
+      var T = (busy_ && K.tmpl[6]) || K.tmpl[dw] || (weekend ? K.tmpl[0] || K.tmpl[6] : K.tmpl[5] || K.tmpl[1] || K.tmpl[2]), wish = wishBy[k] || {}, busy = (opt.busy && opt.busy[k]) || {};
       var out = [], used = {}, warn = [];
       var add = function (p) { used[p.name] = 1; out.push(p); if (!p.fixed) inc(weekCnt, p.name + '|' + wk); };
 
@@ -232,7 +291,7 @@
       });
 
       if (!T) { warn.push('この曜日の過去のシフトがないため、固定の社員だけ入れました'); }
-      var defs = weekend ? rules.weekendSlots : rules.weekdaySlots;
+      var defs = busy_ ? rules.weekendSlots.concat(rules.busyExtraSlots || [], bi.level >= 2 ? rules.veryBusyExtraSlots || [] : []) : weekend ? rules.weekendSlots : rules.weekdaySlots;
       var md = (d.getMonth() + 1) * 100 + d.getDate();
       if (md >= 1229 || md <= 103) warn.push('年末年始は特別な日です。人数を必ず見直してください');
       var slots = [];
@@ -308,14 +367,15 @@
       if (T && !lunchOnly) {
         var night = function () { return out.filter(function (p) { return !p.fixed && toMin(p.end) > 17 * 60; }).length; };
         var r = 0;
-        while (night() < T.dinTarget && r < T.dinRank.length) {
+        var dinTarget = busy_ && K.tmpl[6] ? Math.max(T.dinTarget, quantile(K.tmpl[6].dinTot, rules.busyDinnerQuantile)) + (bi.level >= 2 ? 1 : 0) : T.dinTarget;
+        while (night() < dinTarget && r < T.dinRank.length) {
           var dr = T.dinRank[r]; r++;
           fill({ holder: dr.holder, start: dr.start, end: dr.end, pos: dr.pos, freq: dr.freq, of: dr.of, dinner: true, optional: true });
         }
-        while (night() < T.dinTarget) {          // いつもの夜の人で足りなければ、入れる人を探す
+        while (night() < dinTarget) {          // いつもの夜の人で足りなければ、入れる人を探す
           var before2 = out.length;
           fill({ holder: null, start: rules.defaultDinner[0], end: rules.defaultDinner[1], pos: '', dinner: true, optional: true });
-          if (out.length === before2) { warn.push('ディナーの人数が過去より' + (T.dinTarget - night()) + '人少なくなります'); break; }
+          if (out.length === before2) { warn.push('ディナーの人数が過去より' + (dinTarget - night()) + '人少なくなります'); break; }
         }
       }
 
@@ -341,7 +401,7 @@
         var p = out.filter(function (x) { return x.name === c.name; })[0];
         if (p && p.fixed) { if (c.sess === 'before') p.posB = c.to; if (c.sess === 'lunch') p.posL = c.to; } else if (p) p.pos = c.to;
       });
-      days.push({ key: k, dow: d.getDay(), holiday: isHoliday(d), lunchOnly: lunchOnly, people: out, shifts: hr.day, warn: warn, info: info });
+      days.push({ key: k, dow: d.getDay(), holiday: isHoliday(d), lunchOnly: lunchOnly, busy: busy_, busyLevel: bi.level, people: out, shifts: hr.day, warn: warn, info: info });
     });
     days.sort(function (a, b) { return a.key < b.key ? -1 : 1; });
     skipped.sort(function (a, b) { return a.key < b.key ? -1 : 1; });
@@ -624,7 +684,7 @@
     return { honten: Math.round(h), fh: Math.round(f), total: Math.round(h + f), how: how };
   }
 
-  var api = { hallRule: hallRule, usualTimeFn: usualTimeFn, wishCheck: wishCheck, applyWishFix: applyWishFix, HELP_POS: HELP_POS, usualPosFn: usualPosFn, adjustForMarco: adjustForMarco, marcoDayPeople: marcoDayPeople, AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
+  var api = { busyInfo: busyInfo, hallRule: hallRule, usualTimeFn: usualTimeFn, wishCheck: wishCheck, applyWishFix: applyWishFix, HELP_POS: HELP_POS, usualPosFn: usualPosFn, adjustForMarco: adjustForMarco, marcoDayPeople: marcoDayPeople, AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AutoShift = api;
 })(typeof window !== 'undefined' ? window : this);
