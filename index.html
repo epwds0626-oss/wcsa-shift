@@ -7,6 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="autoshift.js?v=20261212"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WCSA</title>
 <style>
@@ -989,6 +990,17 @@ nav{display:flex;gap:2px}
   <div class="acard" style="margin-bottom:18px">
     <div class="acard-title">💬 希望一覧</div>
     <div id="adminWishOverview"></div>
+  </div>
+
+  <!-- シフトのたたき台を自動で作る【R8.12.12】 -->
+  <div class="acard" id="autoShiftCard" style="margin-bottom:18px">
+    <div class="acard-title">🤖 シフトのたたき台を自動で作る</div>
+    <div class="muted" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="btn btn-y" id="asMakeBtn" onclick="autoShiftMake()">たたき台を作る</button>
+      <button class="btn btn-s" id="asUndoBtn" style="display:none" onclick="autoShiftUndo()">↩ 入れたたたき台を元に戻す</button>
+    </div>
+    <div id="autoShiftOut" style="margin-top:12px"></div>
   </div>
 
   <!-- カレンダー -->
@@ -6437,6 +6449,7 @@ function renderAdminCal() {
   wxLoad(S.adminDate.getFullYear(), S.adminDate.getMonth());
   var yr = S.adminDate.getFullYear(), mo = S.adminDate.getMonth();
   document.getElementById('adminMonthDisp').textContent = yr + '年 ' + (mo+1) + '月';
+  autoShiftLabel();
   var grid = document.getElementById('adminCalGrid');
   var days = grid.querySelectorAll('.acal-day');
   var i;
@@ -7064,6 +7077,118 @@ function homeOpenMusubu(store) {
 function goToday() {
   S.curDate = new Date();
   renderCal();
+}
+// ===== シフトのたたき台を自動で作る【R8.12.12】 =====
+// 計算は autoshift.js（AutoShift.build）。ここでは画面に出すことと、保存・元に戻すことだけを行う。
+var _asResult = null;   // 画面に出しているたたき台
+function autoShiftLabel() {
+  var card = document.getElementById('autoShiftCard'); if (!card) return;
+  card.style.display = currentShop === 0 ? '' : 'none';   // 本店だけ
+  var b = document.getElementById('asMakeBtn'); if (b) b.textContent = (S.adminDate.getMonth() + 1) + '月のたたき台を作る';
+  var u = document.getElementById('asUndoBtn'), un = autoShiftUndoData();
+  if (u) u.style.display = un ? '' : 'none';
+  if (_asResult && _asResult.ym !== S.adminDate.getFullYear() + '-' + (S.adminDate.getMonth() + 1)) { _asResult = null; document.getElementById('autoShiftOut').innerHTML = ''; }
+}
+function autoShiftMake() {
+  var out = document.getElementById('autoShiftOut');
+  if (typeof AutoShift === 'undefined') { out.innerHTML = '<p class="muted">自動作成の部品（autoshift.js）を読み込めませんでした。ページを開き直してください。</p>'; return; }
+  if (currentShop !== 0) { out.innerHTML = '<p class="muted">いまは本店だけで使えます。</p>'; return; }
+  if (!S._loaded) { out.innerHTML = '<p class="muted">シフトを読み込み中です。少し待ってからもう一度押してください。</p>'; return; }
+  var yr = S.adminDate.getFullYear(), mo = S.adminDate.getMonth(), today = new Date();
+  today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  var dates = [], d;
+  for (d = new Date(yr, mo, 1); d.getMonth() === mo; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) if (d > today) dates.push(dKey(d));
+  if (!dates.length) { out.innerHTML = '<p class="muted">この月には、明日以降の日がありません。</p>'; return; }
+  out.innerHTML = '<p class="muted">作っています…</p>';
+  var make = function (busy) {
+    _asResult = AutoShift.build({ data: { shifts: S.shifts, dayStatus: S.dayStatus, editedDays: S.editedDays, fixed: S.fixed, staff: S.staff },
+      dates: dates, today: today, wishes: S.wishes, busy: busy });
+    _asResult.ym = yr + '-' + (mo + 1);
+    autoShiftRender();
+  };
+  // マルコのシフト（同じ日に入っている人を本店に重ねないため）
+  if (!db) { make({}); return; }
+  db.ref('marco/shifts').orderByKey().startAt(dates[0]).endAt(dates[dates.length - 1]).once('value').then(function (sn) {
+    var mv = sn.val() || {}, busy = {};
+    Object.keys(mv).forEach(function (k) {
+      var b = busy[k] = {};
+      ['before', 'lunch', 'dinner'].forEach(function (se) {
+        var a = mv[k] && mv[k][se]; a = !a ? [] : Array.isArray(a) ? a : Object.keys(a).map(function (i) { return a[i]; });
+        a.filter(Boolean).forEach(function (e) { if (!b[e.name]) b[e.name] = [e.start, e.end]; else { if (e.start < b[e.name][0]) b[e.name][0] = e.start; if (e.end > b[e.name][1]) b[e.name][1] = e.end; } });
+      });
+    });
+    make(busy);
+  }).catch(function () { make({}); });
+}
+function autoShiftRender() {
+  var out = document.getElementById('autoShiftOut'), R = _asResult;
+  if (!R) { out.innerHTML = ''; return; }
+  var DOW = ['日','月','火','水','木','金','土'], h = '', nP = 0;
+  R.days.forEach(function (dd) { dd.people.forEach(function (p) { if (!p.fixed) nP++; }); });
+  h += '<div style="font-size:13px;margin-bottom:8px"><strong>' + R.days.length + '日分</strong>のたたき台を作りました（パートはのべ' + nP + '人）。</div>';
+  if (R.skipped.length) {
+    var g = {};
+    R.skipped.forEach(function (x) { (g[x.why] = g[x.why] || []).push(+x.key.slice(8) + '日'); });
+    h += '<div class="muted" style="font-size:12px;margin-bottom:8px">作らなかった日：' + Object.keys(g).map(function (w) { return escHtml(w) + '（' + g[w].join('・') + '）'; }).join('　') + '</div>';
+  }
+  if (R.days.length) {
+    h += '<button class="btn btn-y" style="margin:4px 0 12px" onclick="autoShiftApply()">この内容でシフトに入れる（' + R.days.length + '日分）</button>';
+  }
+  R.days.forEach(function (dd) {
+    var dt = AutoShift.dateOf(dd.key);
+    var col = dd.dow === 0 || dd.holiday ? 'var(--accent3)' : dd.dow === 6 ? 'var(--accent2)' : 'var(--text)';
+    h += '<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg)">';
+    h += '<div style="font-weight:700;color:' + col + ';margin-bottom:6px">' + (dt.getMonth() + 1) + '/' + dt.getDate() + '（' + DOW[dd.dow] + (dd.holiday ? '・祝' : '') + '）' + (dd.lunchOnly ? '<span class="muted" style="font-weight:400;font-size:11px">　ランチのみ</span>' : '') + '</div>';
+    dd.warn.forEach(function (w) { h += '<div style="font-size:12px;color:var(--accent3);margin-bottom:4px">⚠ ' + escHtml(w) + '</div>'; });
+    var fx = dd.people.filter(function (p) { return p.fixed; });
+    if (fx.length) h += '<div class="muted" style="font-size:12px;margin-bottom:4px">固定：' + fx.map(function (p) { return escHtml(p.name); }).join('・') + '</div>';
+    dd.people.forEach(function (p) {
+      if (p.fixed) return;
+      h += '<div class="wish-ref" style="flex-wrap:wrap;row-gap:2px">👤 <strong>' + escHtml(p.name) + '</strong><span class="tbadge" style="font-size:12px">' + p.start + '〜' + p.end + '</span>'
+        + (p.pos ? '<span class="pbadge">' + escHtml(p.pos) + '</span>' : '')
+        + '<span class="muted" style="font-size:11px;flex-basis:100%;padding-left:22px">' + escHtml(p.why || '') + '</span></div>';
+    });
+    h += '</div>';
+  });
+  out.innerHTML = h;
+}
+function autoShiftApply() {
+  var R = _asResult; if (!R || !R.days.length) return;
+  if (!S.editedDays) S.editedDays = [];
+  // 作ったあとに別の端末で手を入れた日は上書きしない
+  var go = R.days.filter(function (dd) { return S.editedDays.indexOf(dd.key) < 0; });
+  var lost = R.days.length - go.length;
+  if (!go.length) { alert('すべての日に、すでに手が入っています。たたき台は入れませんでした。'); return; }
+  if (!confirm(go.length + '日分のたたき台をシフトに入れます。' + (lost ? '\n（作ったあとに手が入った' + lost + '日分は入れません）' : '') + '\nあとから「元に戻す」で取り消せます。よろしいですか？')) return;
+  var undo = { at: Date.now(), days: [] };
+  go.forEach(function (dd) {
+    undo.days.push({ key: dd.key, prev: S.shifts[dd.key] ? JSON.parse(JSON.stringify(S.shifts[dd.key])) : null, put: JSON.stringify(dd.shifts) });
+    S.shifts[dd.key] = JSON.parse(JSON.stringify(dd.shifts));
+    S.editedDays.push(dd.key);
+  });
+  try { localStorage.setItem('wcsa_autoshift_undo', JSON.stringify(undo)); } catch (e) {}
+  saveS();
+  _asResult = null;
+  document.getElementById('autoShiftOut').innerHTML = '<p style="font-size:13px">✅ ' + go.length + '日分をシフトに入れました。カレンダーの各日を開いて、必要なところを直してください。</p>';
+  renderAdminCal(); renderCal();
+}
+function autoShiftUndoData() {
+  try { var u = JSON.parse(localStorage.getItem('wcsa_autoshift_undo') || 'null'); return u && u.days && u.days.length ? u : null; } catch (e) { return null; }
+}
+function autoShiftUndo() {
+  var u = autoShiftUndoData(); if (!u) return;
+  // 入れたあとに手直しした日は、手直しを消さないよう元に戻さない
+  var ok = u.days.filter(function (x) { return S.shifts[x.key] && JSON.stringify(S.shifts[x.key]) === x.put; });
+  var keep = u.days.length - ok.length;
+  if (!confirm(ok.length + '日分を、たたき台を入れる前の状態に戻します。' + (keep ? '\n（入れたあとに手直しした' + keep + '日分はそのままにします）' : '') + '\nよろしいですか？')) return;
+  ok.forEach(function (x) {
+    if (x.prev) S.shifts[x.key] = x.prev; else delete S.shifts[x.key];
+    var i = S.editedDays.indexOf(x.key); if (i >= 0) S.editedDays.splice(i, 1);
+  });
+  try { localStorage.removeItem('wcsa_autoshift_undo'); } catch (e) {}
+  saveS();
+  document.getElementById('autoShiftOut').innerHTML = '<p style="font-size:13px">↩ ' + ok.length + '日分を元に戻しました。' + (keep ? '手直しした' + keep + '日分はそのままです。' : '') + '</p>';
+  renderAdminCal(); renderCal();
 }
 function adminGoToday() {
   S.adminDate = new Date();
