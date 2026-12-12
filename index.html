@@ -6725,6 +6725,8 @@ function updAdminShiftEl(el) {
       }
     }
   }
+  // 【R8.12.13】営業前で時間・ポジションを変えたら、ランチ・ディナーも引き継ぐ
+  if (sess === 'before') inheritFromBefore(key, S.shifts[key][sess][idx].name);
   if (!S.editedDays) S.editedDays = [];
   if (S.editedDays.indexOf(key) < 0) S.editedDays.push(key);
   saveS();
@@ -6752,6 +6754,23 @@ function removeShiftEl(el) {
   S.shifts[key][sess].splice(idx, 1); renderShiftModal(); saveS();
 }
 
+// 【R8.12.13】営業前の時間・ポジションを、同じ人のランチ・ディナーに引き継ぐ。
+// ランチ：営業前の行があればランチにも入れる（16:00より前に始まる人）。ディナー：17:00以降まで働く人だけ（ランチのみの日は入れない）。
+// 営業前の終わりを17:00より前にしたときは、ディナーの行を外す。
+function inheritFromBefore(key, name) {
+  var day = S.shifts[key]; if (!day || !day.before) return;
+  var b = null; day.before.forEach(function (e) { if (e && e.name === name) b = e; });
+  if (!b) return;
+  var tm = function (t) { var p = String(t || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); };
+  var want = { lunch: tm(b.start) <= 16 * 60, dinner: dayStatusOf(key) !== 'lunch' && tm(b.end) >= 17 * 60 };
+  ['lunch', 'dinner'].forEach(function (se) {
+    if (!day[se]) day[se] = [];
+    var hit = false;
+    day[se].forEach(function (e) { if (e && e.name === name) { e.start = b.start; e.end = b.end; e.pos = b.pos || ''; hit = true; } });
+    if (!hit && want[se]) day[se].push({ name: name, start: b.start, end: b.end, pos: b.pos || '' });
+    if (hit && !want[se]) day[se] = day[se].filter(function (e) { return !(e && e.name === name); });
+  });
+}
 function addAdminShift() {
   if (!S.adminSelDate) { alert('日付が選択されていません'); return; }
   var key = dKey(S.adminSelDate);
@@ -6787,21 +6806,16 @@ function addAdminShift() {
   var addDinner = (dayStatus !== 'lunch') && (endTotal >= 17 * 60);
 
   var k;
-  if (addBefore) {
-    var fb = false;
-    for (k = 0; k < S.shifts[key].before.length; k++) if (S.shifts[key].before[k].name === name) { fb = true; break; }
-    if (!fb) S.shifts[key].before.push({name:name, start:start, end:end, pos:pos});
-  }
-  if (addLunch) {
-    var fl = false;
-    for (k = 0; k < S.shifts[key].lunch.length; k++) if (S.shifts[key].lunch[k].name === name) { fl = true; break; }
-    if (!fl) S.shifts[key].lunch.push({name:name, start:start, end:end, pos:pos});
-  }
-  if (addDinner) {
-    var fd = false;
-    for (k = 0; k < S.shifts[key].dinner.length; k++) if (S.shifts[key].dinner[k].name === name) { fd = true; break; }
-    if (!fd) S.shifts[key].dinner.push({name:name, start:start, end:end, pos:pos});
-  }
+  // 【R8.12.13】すでにその時間帯にいる人は、行を足さずに時間とポジションを新しい内容に置きかえる（以前は何もしなかった）
+  var putIn = function (se) {
+    var hit = false;
+    for (k = 0; k < S.shifts[key][se].length; k++) if (S.shifts[key][se][k].name === name) { S.shifts[key][se][k].start = start; S.shifts[key][se][k].end = end; S.shifts[key][se][k].pos = pos; hit = true; }
+    if (!hit) S.shifts[key][se].push({name:name, start:start, end:end, pos:pos});
+  };
+  if (addBefore) putIn('before');
+  if (addLunch) putIn('lunch');
+  if (addDinner) putIn('dinner');
+  if (addBefore) inheritFromBefore(key, name);   // 営業前に入れたら、ランチ・ディナーも同じ内容にそろえる
   // どのセッションにも入らない場合はランチに追加
   if (!addBefore && !addLunch && !addDinner) {
     S.shifts[key].lunch.push({name:name, start:start, end:end, pos:pos});
