@@ -7100,32 +7100,38 @@ function honMarcoAdjDesc(changes) {
   changes.forEach(function (c) { var k = c.name + '|' + c.from + '|' + c.to; (by[k] = by[k] || { c: c, s: [] }).s.push(SL[c.sess]); });
   return Object.keys(by).map(function (k) { var x = by[k]; return escHtml(x.c.name) + 'さんの' + x.s.join('・') + '：' + escHtml(x.c.from || '未設定') + ' → <strong>' + escHtml(x.c.to || '未設定') + '</strong>'; }).join('<br>');
 }
+// マルコに合わせる直し＋平日ホールの決まり（フロントマネージャーがいれば、もう一人のホールはデシャップ）
+function honAdjustDay(key, marco, t) {
+  var a = AutoShift.adjustForMarco(S.shifts[key], marco, AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t));
+  var h = AutoShift.hallRule(a.day, key);
+  return { day: h.day, changes: a.changes.concat(h.changes) };
+}
 function honMarcoAdjust(key, marco) {
   var el = document.getElementById('adminMarcoAdj'); if (!el) return;
   el.innerHTML = ''; _marcoAdjPending = null;
   if (currentShop !== 0 || typeof AutoShift === 'undefined' || !S.adminSelDate || dKey(S.adminSelDate) !== key || !S.shifts[key]) return;
   var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());
-  var adj = AutoShift.adjustForMarco(S.shifts[key], marco, AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t));
+  var adj = honAdjustDay(key, marco, t);
   if (!adj.changes.length) return;
   var box = 'border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12px;line-height:1.7;';
   if (!S.editedDays || S.editedDays.indexOf(key) < 0) {
     S.shifts[key] = adj.day; renderAdminModal();
-    el.innerHTML = '<div style="' + box + 'background:var(--surface2);border:1px solid var(--border)">🔁 マルコのシフトに合わせて直しました。<br>' + honMarcoAdjDesc(adj.changes) + '</div>';
+    el.innerHTML = '<div style="' + box + 'background:var(--surface2);border:1px solid var(--border)">🔁 マルコのシフトと平日ホールの決まりに合わせて直しました。<br>' + honMarcoAdjDesc(adj.changes) + '</div>';
     return;
   }
   _marcoAdjPending = { key: key, marco: marco };
-  el.innerHTML = '<div style="' + box + 'background:rgba(232,200,74,0.18);border:1px solid var(--accent)">⚠ マルコのシフトと合っていません。<br>' + honMarcoAdjDesc(adj.changes)
-    + '<br><button class="btn btn-y" style="margin-top:6px;padding:6px 12px;font-size:12px" onclick="honMarcoAdjustApply()">マルコに合わせて直す</button></div>';
+  el.innerHTML = '<div style="' + box + 'background:rgba(232,200,74,0.18);border:1px solid var(--accent)">⚠ マルコのシフトか平日ホールの決まり（フロントマネージャーがいれば、もう一人のホールはデシャップ）と合っていません。<br>' + honMarcoAdjDesc(adj.changes)
+    + '<br><button class="btn btn-y" style="margin-top:6px;padding:6px 12px;font-size:12px" onclick="honMarcoAdjustApply()">決まりに合わせて直す</button></div>';
 }
 function honMarcoAdjustApply() {
   var p = _marcoAdjPending, el = document.getElementById('adminMarcoAdj');
   if (!p || !S.adminSelDate || dKey(S.adminSelDate) !== p.key) return;
   var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());   // 直す直前のシフトで計算し直す（希望の直しと重なっても消さない）
-  S.shifts[p.key] = AutoShift.adjustForMarco(S.shifts[p.key], p.marco, AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t)).day;
+  S.shifts[p.key] = honAdjustDay(p.key, p.marco, t).day;
   if (S.editedDays.indexOf(p.key) < 0) S.editedDays.push(p.key);
   saveS(); _marcoAdjPending = null;
   renderAdminModal(); renderAdminCal();
-  if (el) el.innerHTML = '<div style="font-size:12px;margin:0 0 8px">✅ マルコのシフトに合わせて直し、保存しました。</div>';
+  if (el) el.innerHTML = '<div style="font-size:12px;margin:0 0 8px">✅ 決まりに合わせて直し、保存しました。</div>';
 }
 
 // ===== 希望を見てシフトを直す【R8.12.12】 =====
