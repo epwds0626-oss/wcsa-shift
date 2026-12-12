@@ -334,7 +334,13 @@
         info.push(n + 'さんは' + (toHelp ? 'マルコに入る日なので、本店の' + c.map(function (x) { return { before: '営業前', lunch: 'ランチ', dinner: 'ディナー' }[x.sess]; }).join('・') + 'はマルコヘルプ'
           : 'マルコに入らない日なので、本店の' + c.map(function (x) { return { before: '営業前', lunch: 'ランチ', dinner: 'ディナー' }[x.sess] + 'は' + (x.to || '（未設定）'); }).join('・')));
       });
-      days.push({ key: k, dow: d.getDay(), holiday: isHoliday(d), lunchOnly: lunchOnly, people: out, shifts: adj.day, warn: warn, info: info });
+      // 平日ホールの決まり：フロントマネージャーがいるときは、もう一人のホールをデシャップに
+      var hr = hallRule(adj.day, k);
+      hr.changes.forEach(function (c) {
+        var p = out.filter(function (x) { return x.name === c.name; })[0];
+        if (p && p.fixed) { if (c.sess === 'before') p.posB = c.to; if (c.sess === 'lunch') p.posL = c.to; } else if (p) p.pos = c.to;
+      });
+      days.push({ key: k, dow: d.getDay(), holiday: isHoliday(d), lunchOnly: lunchOnly, people: out, shifts: hr.day, warn: warn, info: info });
     });
     days.sort(function (a, b) { return a.key < b.key ? -1 : 1; });
     skipped.sort(function (a, b) { return a.key < b.key ? -1 : 1; });
@@ -448,6 +454,26 @@
     peopleOfDay(sh).forEach(function (e) { o[e.name] = [e.start, e.end]; });
     if (!isEdited) arr(fixed).forEach(function (f) { if (!o[f.name] && f.start && f.end) o[f.name] = [f.start, f.end]; });
     return o;
+  }
+
+  // ===== 平日ホールの決まり【R8.12.12】 =====
+  // 平日（月・火・水・金、祝日を除く）の営業前・ランチで、フロントマネージャーがいるときは、
+  // もう一人のホールをデシャップにする（だれもデシャップでないときだけ。開始の早い人から）。
+  var HALL_POS = ['デシャップ', 'デシャップ補助', 'ドリンカー', 'フードランナー', 'コース担当', 'バスボーイ', '案内フォロワー', 'フロントマネージャー'];
+  var FRONT_POS = 'フロントマネージャー', DESHAP_POS = 'デシャップ', HALL_DOW = [1, 2, 3, 5];
+  function hallRule(day, key) {
+    var d = dateOf(key), out = { before: [], lunch: [], dinner: [] }, changes = [];
+    var on = HALL_DOW.indexOf(d.getDay()) >= 0 && !isHoliday(d);
+    ['before', 'lunch', 'dinner'].forEach(function (se) {
+      var rows = arr(day && day[se]).map(function (e) { return { name: e.name, start: e.start, end: e.end, pos: e.pos || '' }; });
+      if (on && se !== 'dinner' && rows.some(function (r) { return r.pos === FRONT_POS; }) && !rows.some(function (r) { return r.pos === DESHAP_POS; })) {
+        var other = rows.filter(function (r) { return r.pos !== FRONT_POS && HALL_POS.indexOf(r.pos) >= 0; })
+          .sort(function (a, b) { return toMin(a.start) - toMin(b.start); })[0];
+        if (other) { changes.push({ name: other.name, sess: se, from: other.pos, to: DESHAP_POS }); other.pos = DESHAP_POS; }
+      }
+      out[se] = rows;
+    });
+    return { day: out, changes: changes };
   }
 
   // ===== 希望を見てシフトを直す【R8.12.12】 =====
@@ -588,7 +614,7 @@
     return { honten: Math.round(h), fh: Math.round(f), total: Math.round(h + f), how: how };
   }
 
-  var api = { usualTimeFn: usualTimeFn, wishCheck: wishCheck, applyWishFix: applyWishFix, HELP_POS: HELP_POS, usualPosFn: usualPosFn, adjustForMarco: adjustForMarco, marcoDayPeople: marcoDayPeople, AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
+  var api = { hallRule: hallRule, usualTimeFn: usualTimeFn, wishCheck: wishCheck, applyWishFix: applyWishFix, HELP_POS: HELP_POS, usualPosFn: usualPosFn, adjustForMarco: adjustForMarco, marcoDayPeople: marcoDayPeople, AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AutoShift = api;
 })(typeof window !== 'undefined' ? window : this);
