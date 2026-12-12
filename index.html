@@ -1101,6 +1101,8 @@ nav{display:flex;gap:2px}
     <div class="other-side"><div class="sec-label" id="adminOtherLbl">🔁 もう一方の店のシフト</div>
     <div id="adminOtherShift"></div></div>
     <div class="sec-label">📋 現在のシフト</div>
+    <div id="adminMarcoAdj"></div>
+    <div id="adminWishAdj"></div>
     <div id="adminShiftWrap"></div>
     <div class="add-sec">
       <div class="muted" style="margin-bottom:10px">＋ スタッフ追加</div>
@@ -6512,6 +6514,7 @@ function openAdminModal(date) {
   fillSel(document.getElementById('asStart'), TIMES, '11:00');
   fillSel(document.getElementById('asEnd'), TIMES, '15:00');
   fillSel(document.getElementById('asPos'), S.positions);
+  var maj = document.getElementById('adminMarcoAdj'); if (maj) maj.innerHTML = '';
   renderAdminModal();
   renderAdminOtherShop(key);
   document.getElementById('adminModal').classList.add('open');
@@ -6548,6 +6551,8 @@ function renderAdminOtherShop(key) {
         sh[m.s] = arr;
       });
     }
+    // 【R8.12.12】本店の画面では、マルコに入っている人のポジションを本店のシフトに合わせる
+    if (oi === 1) honMarcoAdjust(key, st === 'closed' ? {} : AutoShift.marcoDayPeople(sh, [], true, st));
     if (st === 'closed') { box.innerHTML = '<p class="muted">' + oName + 'は休業日です</p>'; return; }
     var sess = [{k:'before',l:'営業前',c:'var(--before)'},{k:'lunch',l:'ランチ',c:'var(--lunch)'},{k:'dinner',l:'ディナー',c:'var(--dinner)'}];
     if (st === 'lunch') sess = sess.filter(function(x){ return x.k !== 'dinner'; });
@@ -6565,6 +6570,7 @@ function renderAdminOtherShop(key) {
 }
 
 function renderAdminModal() {
+  setTimeout(honWishCheck, 0);   // 【R8.12.12】希望と合っているかを毎回確かめる
   renderAdminDayInfo();
   var sess = S.adminSess;
   var tabsEl = document.getElementById('adminSessTabs');
@@ -7082,6 +7088,83 @@ function goToday() {
   S.curDate = new Date();
   renderCal();
 }
+// ===== マルコのシフトを見て本店のシフトを直す【R8.12.12】 =====
+// 本店の日を開くと、右側に読み込んだマルコのその日のシフトと見比べる。
+//   マルコに入っている時間帯 → 本店のポジションを「マルコヘルプ」に
+//   マルコに入っていない日に「マルコヘルプ」になっている → 本店でいつも担当しているポジションに戻す
+// まだ手を入れていない日（固定の人だけの日）は、画面の表示をそのまま直す（保存はほかの編集と一緒）。
+// 手を入れた日は、勝手に書き換えず「マルコに合わせて直す」ボタンを出す。
+var _marcoAdjPending = null;
+function honMarcoAdjDesc(changes) {
+  var by = {}, SL = { before: '営業前', lunch: 'ランチ', dinner: 'ディナー' };
+  changes.forEach(function (c) { var k = c.name + '|' + c.from + '|' + c.to; (by[k] = by[k] || { c: c, s: [] }).s.push(SL[c.sess]); });
+  return Object.keys(by).map(function (k) { var x = by[k]; return escHtml(x.c.name) + 'さんの' + x.s.join('・') + '：' + escHtml(x.c.from || '未設定') + ' → <strong>' + escHtml(x.c.to || '未設定') + '</strong>'; }).join('<br>');
+}
+function honMarcoAdjust(key, marco) {
+  var el = document.getElementById('adminMarcoAdj'); if (!el) return;
+  el.innerHTML = ''; _marcoAdjPending = null;
+  if (currentShop !== 0 || typeof AutoShift === 'undefined' || !S.adminSelDate || dKey(S.adminSelDate) !== key || !S.shifts[key]) return;
+  var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  var adj = AutoShift.adjustForMarco(S.shifts[key], marco, AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t));
+  if (!adj.changes.length) return;
+  var box = 'border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12px;line-height:1.7;';
+  if (!S.editedDays || S.editedDays.indexOf(key) < 0) {
+    S.shifts[key] = adj.day; renderAdminModal();
+    el.innerHTML = '<div style="' + box + 'background:var(--surface2);border:1px solid var(--border)">🔁 マルコのシフトに合わせて直しました。<br>' + honMarcoAdjDesc(adj.changes) + '</div>';
+    return;
+  }
+  _marcoAdjPending = { key: key, marco: marco };
+  el.innerHTML = '<div style="' + box + 'background:rgba(232,200,74,0.18);border:1px solid var(--accent)">⚠ マルコのシフトと合っていません。<br>' + honMarcoAdjDesc(adj.changes)
+    + '<br><button class="btn btn-y" style="margin-top:6px;padding:6px 12px;font-size:12px" onclick="honMarcoAdjustApply()">マルコに合わせて直す</button></div>';
+}
+function honMarcoAdjustApply() {
+  var p = _marcoAdjPending, el = document.getElementById('adminMarcoAdj');
+  if (!p || !S.adminSelDate || dKey(S.adminSelDate) !== p.key) return;
+  var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());   // 直す直前のシフトで計算し直す（希望の直しと重なっても消さない）
+  S.shifts[p.key] = AutoShift.adjustForMarco(S.shifts[p.key], p.marco, AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t)).day;
+  if (S.editedDays.indexOf(p.key) < 0) S.editedDays.push(p.key);
+  saveS(); _marcoAdjPending = null;
+  renderAdminModal(); renderAdminCal();
+  if (el) el.innerHTML = '<div style="font-size:12px;margin:0 0 8px">✅ マルコのシフトに合わせて直し、保存しました。</div>';
+}
+
+// ===== 希望を見てシフトを直す【R8.12.12】 =====
+// 日を開くと、その日の希望とシフトを見比べる。休み希望なのに入っている人・出勤の希望（学生の平日ディナーなど）なのに入っていない人がいれば、
+// 「希望どおりに直す」ボタンを出す。押したときだけ保存する。入れる時間とポジションはその人のいつものもの。
+function honWishFix(key) {
+  if (typeof AutoShift === 'undefined' || !S.shifts[key]) return null;
+  var wish = {};
+  (S.wishes || []).forEach(function (w) { if (w && w.date === key) wish[w.name] = wish[w.name] === 'off' ? 'off' : w.type; });
+  if (!Object.keys(wish).length) return null;
+  var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  var data = { shifts: S.shifts, editedDays: S.editedDays };
+  return AutoShift.wishCheck(S.shifts[key], wish, { staff: S.staff, lunchOnly: dayStatusOf(key) === 'lunch',
+    usualTime: AutoShift.usualTimeFn(data, t), usualPos: AutoShift.usualPosFn(data, t) });
+}
+function honWishCheck() {
+  var el = document.getElementById('adminWishAdj'); if (!el) return;
+  el.innerHTML = '';
+  if (!S.adminSelDate || !document.getElementById('adminModal').classList.contains('open')) return;
+  var key = dKey(S.adminSelDate), fix = honWishFix(key);
+  if (!fix || (!fix.removes.length && !fix.adds.length && !fix.notes.length)) return;
+  var L = { lunch: 'ランチ', dinner: 'ディナー', all: '通し', work: '出勤' }, h = [];
+  fix.removes.forEach(function (n) { h.push(escHtml(n) + 'さんは休み希望です → シフトから外す'); });
+  fix.adds.forEach(function (a) { h.push(escHtml(a.name) + 'さんは' + (L[a.type] || a.type) + '希望です → <strong>' + a.start + '〜' + a.end + (a.pos ? '・' + escHtml(a.pos) : '') + '</strong>で入れる'); });
+  var act = fix.removes.length || fix.adds.length;
+  el.innerHTML = '<div style="border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12px;line-height:1.7;background:rgba(74,158,232,0.12);border:1px solid var(--accent2)">💬 希望とシフトが合っていません。<br>'
+    + h.join('<br>') + (fix.notes.length ? (h.length ? '<br>' : '') + fix.notes.map(function (x) { return '⚠ ' + escHtml(x); }).join('<br>') : '')
+    + (act ? '<br><button class="btn btn-y" style="margin-top:6px;padding:6px 12px;font-size:12px" onclick="honWishApply()">希望どおりに直す</button>' : '') + '</div>';
+}
+function honWishApply() {
+  if (!S.adminSelDate) return;
+  var key = dKey(S.adminSelDate), fix = honWishFix(key);
+  if (!fix || (!fix.removes.length && !fix.adds.length)) return;
+  S.shifts[key] = AutoShift.applyWishFix(S.shifts[key], fix, dayStatusOf(key) === 'lunch');
+  if (!S.editedDays) S.editedDays = [];
+  if (S.editedDays.indexOf(key) < 0) S.editedDays.push(key);
+  saveS(); renderAdminModal(); renderAdminCal();
+}
+
 // ===== 人件費率の見込み（本店・目標28%）【R8.12.12】 =====
 // 売上の見込み＝本店（前年の同じ曜日×直近の昨対）＋FishHack（直近8週の同じ曜日の平均）。
 // 人件費の見込み＝シフトの時間×日別人件費ページの単価（この端末に保存されている設定）。計算は autoshift.js。
@@ -7203,15 +7286,12 @@ function autoShiftMake() {
   };
   // マルコのシフト（同じ日に入っている人を本店に重ねないため）。マルコは曜日の決まりで作るので読まない
   if (!db || shop === 1) { make({}); return; }
-  db.ref('marco/shifts').orderByKey().startAt(dates[0]).endAt(dates[dates.length - 1]).once('value').then(function (sn) {
-    var mv = sn.val() || {}, busy = {};
-    Object.keys(mv).forEach(function (k) {
-      var b = busy[k] = {};
-      ['before', 'lunch', 'dinner'].forEach(function (se) {
-        var a = mv[k] && mv[k][se]; a = !a ? [] : Array.isArray(a) ? a : Object.keys(a).map(function (i) { return a[i]; });
-        a.filter(Boolean).forEach(function (e) { if (!b[e.name]) b[e.name] = [e.start, e.end]; else { if (e.start < b[e.name][0]) b[e.name][0] = e.start; if (e.end > b[e.name][1]) b[e.name][1] = e.end; } });
-      });
-    });
+  // マルコの画面に出ているシフト（手を入れていない日はマルコの固定の人）。本店のパートを重ねず、固定の人のポジションも合わせる
+  Promise.all([db.ref('marco/shifts').orderByKey().startAt(dates[0]).endAt(dates[dates.length - 1]).once('value'),
+               db.ref('marco/fixed').once('value'), db.ref('marco/editedDays').once('value'), db.ref('marco/dayStatus').once('value')]).then(function (r) {
+    var mv = r[0].val() || {}, mfx = r[1].val() || [], med = r[2].val() || [], mst = r[3].val() || {}, busy = {};
+    med = Array.isArray(med) ? med : Object.keys(med).map(function (i) { return med[i]; });
+    dates.forEach(function (k) { busy[k] = AutoShift.marcoDayPeople(mv[k] || {}, mfx, med.indexOf(k) >= 0, mst[k] || 'lunch'); });
     make(busy);
   }).catch(function () { make({}); });
 }
@@ -7243,6 +7323,7 @@ function autoShiftRender() {
     var lx = LD[dd.key];
     if (lx && lx.rate != null) h += '<div style="font-size:12px;margin-bottom:4px">見込み：売上 ' + laborMan(lx.sales) + '円（' + escHtml(lx.how) + (lx.fh ? '・FishHack ' + laborMan(lx.fh) + '円込み' : '') + '）　人件費 ' + laborMan(lx.cost) + '円　<strong style="color:' + laborColor(lx.rate) + '">率 ' + lx.rate.toFixed(1) + '%</strong></div>';
     dd.warn.forEach(function (w) { h += '<div style="font-size:12px;color:var(--accent3);margin-bottom:4px">⚠ ' + escHtml(w) + '</div>'; });
+    (dd.info || []).forEach(function (w) { h += '<div style="font-size:12px;color:var(--text2);margin-bottom:4px">🔁 ' + escHtml(w) + '</div>'; });
     var fx = dd.people.filter(function (p) { return p.fixed; });
     if (fx.length) h += '<div class="muted" style="font-size:12px;margin-bottom:4px">固定：' + fx.map(function (p) { return escHtml(p.name); }).join('・') + '</div>';
     dd.people.forEach(function (p) {
