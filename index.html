@@ -3116,6 +3116,8 @@ function loadS() {
     }
     renderCal();
     if (document.getElementById('page-admin').classList.contains('active')) renderAdmin();
+    // 【R8.12.12】希望ページを開いている間に他の端末で希望が変わっても、取り消し対象がずれないよう描き直す
+    if (document.getElementById('page-wish').classList.contains('active')) renderWishList();
     // Musubuログイン画面のスタッフリストを更新
     if (typeof MrenderLoginList === 'function') MrenderLoginList();
   });
@@ -6044,15 +6046,17 @@ function renderWishList() {
   var el = document.getElementById('wishList');
   var selectedName = document.getElementById('wishName') ? document.getElementById('wishName').value : '';
   if (!S.wishes.length) { el.innerHTML = '<p class="muted">希望はまだありません</p>'; return; }
-  var sorted = S.wishes.filter(function(w){ return !selectedName || w.name === selectedName; }).sort(function(a,b){ return a.date < b.date ? -1 : 1; });
+  // 【R8.12.12】一覧は選んだスタッフだけに絞るため、取り消しは S.wishes 内の元の位置で行う
+  var sorted = S.wishes.map(function(w, idx){ return {w:w, idx:idx}; }).filter(function(o){ return !selectedName || o.w.name === selectedName; }).sort(function(a,b){ return a.w.date < b.w.date ? -1 : (a.w.date > b.w.date ? 1 : a.idx - b.idx); });
+  if (!sorted.length) { el.innerHTML = '<p class="muted">' + (selectedName ? selectedName + 'さんの希望はまだありません' : '希望はまだありません') + '</p>'; return; }
   var html = '', i, w;
   for (i = 0; i < sorted.length; i++) {
-    w = sorted[i];
+    w = sorted[i].w;
     var wlabel = {off:'休み',lunch:'ランチ',dinner:'ディナー',all:'通し',work:'出勤'}[w.type] || w.type;
     var wisOff = w.type==='off';
     var wdow = '';
     try { var wd = new Date(w.date + 'T00:00:00'); wdow = ['日','月','火','水','木','金','土'][wd.getDay()]; } catch(e){}
-    html += '<div class="wish-item"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>' + w.name + '</strong><span>' + w.date + '（' + wdow + '）</span>' + wishTag(w.type, wlabel) + (w.note ? '<span class="muted">'+w.note+'</span>' : '') + '</div><button class="btn btn-r" style="padding:4px 10px;font-size:11px" onclick="removeWish(' + i + ')">削除</button></div>';
+    html += '<div class="wish-item"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong>' + w.name + '</strong><span>' + w.date + '（' + wdow + '）</span>' + wishTag(w.type, wlabel) + (w.note ? '<span class="muted">'+w.note+'</span>' : '') + '</div><button class="btn btn-r" style="padding:4px 10px;font-size:11px" onclick="removeWish(' + sorted[i].idx + ')">取り消し</button></div>';
   }
   el.innerHTML = html;
 }
@@ -6070,14 +6074,15 @@ function wishTag(type, label){
   return '<span class="tag" style="background:' + c.bg + ';color:' + c.fg + ';border-color:' + c.bd + '">' + label + '</span>';
 }
 function wishIcon(type){ return (WISH_COLORS[type] || WISH_COLORS.work).icon; }
+// 【R8.12.12】スタッフが自分の希望を取り消す。i は S.wishes 内の元の位置
 function removeWish(i) {
-  var sorted = S.wishes.slice().sort(function(a,b){ return a.date < b.date ? -1 : 1; });
-  var item = sorted[i];
-  var j;
-  for (j = 0; j < S.wishes.length; j++) {
-    if (S.wishes[j] === item) { S.wishes.splice(j, 1); break; }
-  }
+  var item = S.wishes[i];
+  if (!item) { renderWishList(); return; }
+  var lbl = {off:'休み',lunch:'ランチ',dinner:'ディナー',all:'通し',work:'出勤'}[item.type] || item.type;
+  if (!confirm(item.name + 'さんの ' + item.date + ' の「' + lbl + '」の希望を取り消しますか？')) return;
+  S.wishes.splice(i, 1);
   renderWishList(); saveS();
+  if (typeof renderCal === 'function') renderCal();
 }
 
 // ===== ADMIN =====
