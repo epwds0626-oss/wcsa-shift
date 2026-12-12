@@ -996,7 +996,7 @@ nav{display:flex;gap:2px}
   <div class="acard" id="autoShiftCard" style="margin-bottom:18px">
     <div class="acard-title">🤖 シフトのたたき台を自動で作る</div>
     <div class="muted" id="asDescMarco" style="font-size:12px;line-height:1.7;margin-bottom:10px;display:none">マルコは曜日ごとに決まった人で作ります。固定は圷（8時入り）。仲田は水・土・日・月の10時入り、タオ（本店から出向）は火・金の10時入り、ラザは土・日・月・水の9時入りです。終わりの時刻とポジションは、過去12週でその人がいちばん多かったものにします。休みの希望が出ている人は外して注意を出し、出勤の希望は入れます。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」は、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
-    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。ランチ・ディナーには必ずデシャップを置き、平日はフロントマネージャーと組むホールをデシャップにします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」を押すと、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
+    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。ランチ・ディナーには必ずデシャップを置き、平日はフロントマネージャーと組むホールをデシャップにします。忙しい日（三連休以上の初日・中日、GW・お盆・年末年始、大洗の「影響大」のイベント、昨年の同じ日の売上がその頃の土曜の1.2倍以上の日）は、土曜の顔ぶれで昼を1人増やし、ディナーを忙しい土曜の人数にします。昨年が土曜の1.4倍以上の日は、昼とディナーをさらに1人ずつ増やします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」を押すと、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn btn-y" id="asMakeBtn" onclick="autoShiftMake()">たたき台を作る</button>
       <button class="btn btn-s" id="asRedoBtn" onclick="autoShiftMake(true)">🔁 丸ごと作り直す</button>
@@ -7295,7 +7295,11 @@ function autoShiftMake(redo) {
     var ed = redo ? (S.editedDays || []).filter(function (k) { return dates.indexOf(k) < 0; }) : S.editedDays;
     var data = { shifts: S.shifts, dayStatus: S.dayStatus, editedDays: ed, fixed: S.fixed, staff: S.staff };
     if (shop === 1) _asResult = AutoShift.buildMarco({ data: data, dates: dates, today: today, wishes: S.wishes });
-    else _asResult = AutoShift.build({ data: data, dates: dates, today: today, wishes: S.wishes, busy: busy });
+    else {
+      // 忙しい日の見分けに使う：イベント（登録してあるもの＋自分で足したもの）と、昨年の売上の実績
+      var evs = ACAL_EVENTS.slice(); Object.keys(ACAL.events || {}).forEach(function (id) { if (ACAL.events[id]) evs.push(ACAL.events[id]); });
+      _asResult = AutoShift.build({ data: data, dates: dates, today: today, wishes: S.wishes, busy: busy, events: evs, sales: ACAL.sales.honten || null });
+    }
     _asResult.ym = yr + '-' + (mo + 1); _asResult.shop = shop; _asResult.redo = !!redo;
     // 作った時点のその日のシフト（入れるまでに別の端末で手直しされた日は上書きしないため）
     _asResult.snap = {}; _asResult.days.forEach(function (dd) { _asResult.snap[dd.key] = JSON.stringify(S.shifts[dd.key] || null); });
@@ -7337,7 +7341,9 @@ function autoShiftRender() {
     var dt = AutoShift.dateOf(dd.key);
     var col = dd.dow === 0 || dd.holiday ? 'var(--accent3)' : dd.dow === 6 ? 'var(--accent2)' : 'var(--text)';
     h += '<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg)">';
-    h += '<div style="font-weight:700;color:' + col + ';margin-bottom:6px">' + (dt.getMonth() + 1) + '/' + dt.getDate() + '（' + DOW[dd.dow] + (dd.holiday ? '・祝' : '') + '）' + (dd.lunchOnly ? '<span class="muted" style="font-weight:400;font-size:11px">　ランチのみ</span>' : '') + '</div>';
+    h += '<div style="font-weight:700;color:' + col + ';margin-bottom:6px">' + (dt.getMonth() + 1) + '/' + dt.getDate() + '（' + DOW[dd.dow] + (dd.holiday ? '・祝' : '') + '）' + (dd.lunchOnly ? '<span class="muted" style="font-weight:400;font-size:11px">　ランチのみ</span>' : '')
+      + (dd.busy ? '<span style="margin-left:6px;font-size:11px;font-weight:700;color:#c0392b;background:rgba(192,57,43,0.1);border-radius:6px;padding:1px 6px">' + (dd.busyLevel >= 2 ? '🔥🔥 とても忙しい日' : '🔥 忙しい日') + '</span>' : '') + '</div>';
+    if (dd.busy) h += '<div style="font-size:11px;color:#c0392b;margin-bottom:4px">厚めに組みました：' + escHtml(dd.busy) + '</div>';
     var lx = LD[dd.key];
     if (lx && lx.rate != null) h += '<div style="font-size:12px;margin-bottom:4px">見込み：売上 ' + laborMan(lx.sales) + '円（' + escHtml(lx.how) + (lx.fh ? '・FishHack ' + laborMan(lx.fh) + '円込み' : '') + '）　人件費 ' + laborMan(lx.cost) + '円　<strong style="color:' + laborColor(lx.rate) + '">率 ' + lx.rate.toFixed(1) + '%</strong></div>';
     dd.warn.forEach(function (w) { h += '<div style="font-size:12px;color:var(--accent3);margin-bottom:4px">⚠ ' + escHtml(w) + '</div>'; });
