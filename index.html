@@ -995,10 +995,11 @@ nav{display:flex;gap:2px}
   <!-- シフトのたたき台を自動で作る【R8.12.12】 -->
   <div class="acard" id="autoShiftCard" style="margin-bottom:18px">
     <div class="acard-title">🤖 シフトのたたき台を自動で作る</div>
-    <div class="muted" id="asDescMarco" style="font-size:12px;line-height:1.7;margin-bottom:10px;display:none">マルコは曜日ごとに決まった人で作ります。固定は圷（8時入り）。仲田は水・土・日・月の10時入り、タオ（本店から出向）は火・金の10時入り、ラザは土・日・月・水の9時入りです。終わりの時刻とポジションは、過去12週でその人がいちばん多かったものにします。休みの希望が出ている人は外して注意を出し、出勤の希望は入れます。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
-    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
+    <div class="muted" id="asDescMarco" style="font-size:12px;line-height:1.7;margin-bottom:10px;display:none">マルコは曜日ごとに決まった人で作ります。固定は圷（8時入り）。仲田は水・土・日・月の10時入り、タオ（本店から出向）は火・金の10時入り、ラザは土・日・月・水の9時入りです。終わりの時刻とポジションは、過去12週でその人がいちばん多かったものにします。休みの希望が出ている人は外して注意を出し、出勤の希望は入れます。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」は、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
+    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。ランチ・ディナーには必ずデシャップを置き、平日はフロントマネージャーと組むホールをデシャップにします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」を押すと、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn btn-y" id="asMakeBtn" onclick="autoShiftMake()">たたき台を作る</button>
+      <button class="btn btn-s" id="asRedoBtn" onclick="autoShiftMake(true)">🔁 丸ごと作り直す</button>
       <button class="btn btn-s" id="asUndoBtn" style="display:none" onclick="autoShiftUndo()">↩ 入れたたたき台を元に戻す</button>
     </div>
     <div id="autoShiftOut" style="margin-top:12px"></div>
@@ -7102,9 +7103,10 @@ function honMarcoAdjDesc(changes) {
 }
 // マルコに合わせる直し＋平日ホールの決まり（フロントマネージャーがいれば、もう一人のホールはデシャップ）
 function honAdjustDay(key, marco, t) {
-  var a = AutoShift.adjustForMarco(S.shifts[key], marco, AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t));
-  var h = AutoShift.hallRule(a.day, key);
-  return { day: h.day, changes: a.changes.concat(h.changes) };
+  var up = AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t);
+  var a = AutoShift.adjustForMarco(S.shifts[key], marco, up);
+  var h = AutoShift.hallRule(a.day, key, up, dayStatusOf(key) === 'lunch');
+  return { day: h.day, changes: a.changes.concat(h.changes), notes: h.notes };
 }
 function honMarcoAdjust(key, marco) {
   var el = document.getElementById('adminMarcoAdj'); if (!el) return;
@@ -7112,15 +7114,19 @@ function honMarcoAdjust(key, marco) {
   if (currentShop !== 0 || typeof AutoShift === 'undefined' || !S.adminSelDate || dKey(S.adminSelDate) !== key || !S.shifts[key]) return;
   var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());
   var adj = honAdjustDay(key, marco, t);
-  if (!adj.changes.length) return;
+  var notes = adj.notes.length ? '<br>' + adj.notes.map(function (x) { return '⚠ ' + escHtml(x); }).join('<br>') : '';
+  if (!adj.changes.length) {
+    if (notes) el.innerHTML = '<div style="border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12px;line-height:1.7;background:rgba(232,74,106,0.08);border:1px solid var(--accent3)">デシャップの確認' + notes + '</div>';
+    return;
+  }
   var box = 'border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12px;line-height:1.7;';
   if (!S.editedDays || S.editedDays.indexOf(key) < 0) {
     S.shifts[key] = adj.day; renderAdminModal();
-    el.innerHTML = '<div style="' + box + 'background:var(--surface2);border:1px solid var(--border)">🔁 マルコのシフトと平日ホールの決まりに合わせて直しました。<br>' + honMarcoAdjDesc(adj.changes) + '</div>';
+    el.innerHTML = '<div style="' + box + 'background:var(--surface2);border:1px solid var(--border)">🔁 マルコのシフトと平日ホールの決まりに合わせて直しました。<br>' + honMarcoAdjDesc(adj.changes) + notes + '</div>';
     return;
   }
   _marcoAdjPending = { key: key, marco: marco };
-  el.innerHTML = '<div style="' + box + 'background:rgba(232,200,74,0.18);border:1px solid var(--accent)">⚠ マルコのシフトか平日ホールの決まり（フロントマネージャーがいれば、もう一人のホールはデシャップ）と合っていません。<br>' + honMarcoAdjDesc(adj.changes)
+  el.innerHTML = '<div style="' + box + 'background:rgba(232,200,74,0.18);border:1px solid var(--accent)">⚠ マルコのシフトかホールの決まり（ランチ・ディナーにデシャップを必ず置く。平日はフロントマネージャーがいれば、もう一人のホールはデシャップ）と合っていません。<br>' + honMarcoAdjDesc(adj.changes) + notes
     + '<br><button class="btn btn-y" style="margin-top:6px;padding:6px 12px;font-size:12px" onclick="honMarcoAdjustApply()">決まりに合わせて直す</button></div>';
 }
 function honMarcoAdjustApply() {
@@ -7265,12 +7271,14 @@ function autoShiftLabel() {
   document.getElementById('asDescHonten').style.display = currentShop === 0 ? '' : 'none';
   document.getElementById('asDescMarco').style.display = currentShop === 1 ? '' : 'none';
   if (_asResult && _asResult.shop !== currentShop) { _asResult = null; document.getElementById('autoShiftOut').innerHTML = ''; }
-  var b = document.getElementById('asMakeBtn'); if (b) b.textContent = (S.adminDate.getMonth() + 1) + '月のたたき台を作る';
+  var b = document.getElementById('asMakeBtn'); if (b) b.textContent = (S.adminDate.getMonth() + 1) + '月のたたき台を作る（まだの日だけ）';
+  var rb = document.getElementById('asRedoBtn'); if (rb) rb.textContent = '🔁 ' + (S.adminDate.getMonth() + 1) + '月を丸ごと作り直す（明日以降）';
   var u = document.getElementById('asUndoBtn'), un = autoShiftUndoData();
   if (u) u.style.display = un ? '' : 'none';
   if (_asResult && _asResult.ym !== S.adminDate.getFullYear() + '-' + (S.adminDate.getMonth() + 1)) { _asResult = null; document.getElementById('autoShiftOut').innerHTML = ''; }
 }
-function autoShiftMake() {
+// redo＝丸ごと作り直す：表示している月の明日以降は、すでに作ってある日も作り直す（入れる前に中身を見せ、元に戻すもできる）
+function autoShiftMake(redo) {
   var out = document.getElementById('autoShiftOut');
   if (typeof AutoShift === 'undefined') { out.innerHTML = '<p class="muted">自動作成の部品（autoshift.js）を読み込めませんでした。ページを開き直してください。</p>'; return; }
   if (!S._loaded) { out.innerHTML = '<p class="muted">シフトを読み込み中です。少し待ってからもう一度押してください。</p>'; return; }
@@ -7283,11 +7291,14 @@ function autoShiftMake() {
   var shop = currentShop;
   var make = function (busy) {
     if (shop !== currentShop) return;   // 作っている間に店を切り替えた
-    var data = { shifts: S.shifts, dayStatus: S.dayStatus, editedDays: S.editedDays, fixed: S.fixed, staff: S.staff };
+    // 作り直すときは、対象の日を「まだ手を入れていない日」として扱う（過去の日の傾向の読み取りには使わない日なので影響しない）
+    var ed = redo ? (S.editedDays || []).filter(function (k) { return dates.indexOf(k) < 0; }) : S.editedDays;
+    var data = { shifts: S.shifts, dayStatus: S.dayStatus, editedDays: ed, fixed: S.fixed, staff: S.staff };
     if (shop === 1) _asResult = AutoShift.buildMarco({ data: data, dates: dates, today: today, wishes: S.wishes });
-    else _asResult = AutoShift.build({ data: { shifts: S.shifts, dayStatus: S.dayStatus, editedDays: S.editedDays, fixed: S.fixed, staff: S.staff },
-      dates: dates, today: today, wishes: S.wishes, busy: busy });
-    _asResult.ym = yr + '-' + (mo + 1); _asResult.shop = shop;
+    else _asResult = AutoShift.build({ data: data, dates: dates, today: today, wishes: S.wishes, busy: busy });
+    _asResult.ym = yr + '-' + (mo + 1); _asResult.shop = shop; _asResult.redo = !!redo;
+    // 作った時点のその日のシフト（入れるまでに別の端末で手直しされた日は上書きしないため）
+    _asResult.snap = {}; _asResult.days.forEach(function (dd) { _asResult.snap[dd.key] = JSON.stringify(S.shifts[dd.key] || null); });
     autoShiftRender();
   };
   // マルコのシフト（同じ日に入っている人を本店に重ねないため）。マルコは曜日の決まりで作るので読まない
@@ -7306,7 +7317,8 @@ function autoShiftRender() {
   if (!R) { out.innerHTML = ''; return; }
   var DOW = ['日','月','火','水','木','金','土'], h = '', nP = 0;
   R.days.forEach(function (dd) { dd.people.forEach(function (p) { if (!p.fixed) nP++; }); });
-  h += '<div style="font-size:13px;margin-bottom:8px"><strong>' + R.days.length + '日分</strong>のたたき台を作りました（パートはのべ' + nP + '人）。</div>';
+  h += '<div style="font-size:13px;margin-bottom:8px"><strong>' + R.days.length + '日分</strong>のたたき台を作りました（パートはのべ' + nP + '人）。'
+    + (R.redo ? '<br><span style="color:var(--accent3)">丸ごと作り直しです。シフトに入れると、すでに作ってある日も上書きします（元に戻すこともできます）。</span>' : '') + '</div>';
   // 人件費率の見込み（このたたき台のとおりに入った場合）
   var LD = {}, planDays = {}, sS = 0, sC = 0, sN = 0, unk = {};
   R.days.forEach(function (dd) { dd.people.forEach(function (p) { planDays[p.name] = (planDays[p.name] || 0) + 1; }); });
@@ -7345,16 +7357,18 @@ function autoShiftRender() {
 function autoShiftApply() {
   var R = _asResult; if (!R || !R.days.length) return;
   if (!S.editedDays) S.editedDays = [];
-  // 作ったあとに別の端末で手を入れた日は上書きしない
-  var go = R.days.filter(function (dd) { return S.editedDays.indexOf(dd.key) < 0; });
+  // 作ったあとに別の端末で手を入れた日は上書きしない（作った時点のシフトと変わっていない日だけ入れる）
+  var go = R.days.filter(function (dd) { return JSON.stringify(S.shifts[dd.key] || null) === R.snap[dd.key] && (R.redo || S.editedDays.indexOf(dd.key) < 0); });
   var lost = R.days.length - go.length;
-  if (!go.length) { alert('すべての日に、すでに手が入っています。たたき台は入れませんでした。'); return; }
-  if (!confirm(go.length + '日分のたたき台をシフトに入れます。' + (lost ? '\n（作ったあとに手が入った' + lost + '日分は入れません）' : '') + '\nあとから「元に戻す」で取り消せます。よろしいですか？')) return;
+  var over = go.filter(function (dd) { return S.editedDays.indexOf(dd.key) >= 0; }).length;
+  if (!go.length) { alert('すべての日に、作ったあとで手が入っています。たたき台は入れませんでした。'); return; }
+  if (!confirm(go.length + '日分のたたき台をシフトに入れます。' + (over ? '\nすでに作ってある' + over + '日分は上書きします。' : '') + (lost ? '\n（作ったあとに手が入った' + lost + '日分は入れません）' : '') + '\nあとから「元に戻す」で取り消せます。よろしいですか？')) return;
   var undo = { at: Date.now(), days: [] };
   go.forEach(function (dd) {
-    undo.days.push({ key: dd.key, prev: S.shifts[dd.key] ? JSON.parse(JSON.stringify(S.shifts[dd.key])) : null, put: JSON.stringify(dd.shifts) });
+    var was = S.editedDays.indexOf(dd.key) >= 0;
+    undo.days.push({ key: dd.key, prev: S.shifts[dd.key] ? JSON.parse(JSON.stringify(S.shifts[dd.key])) : null, put: JSON.stringify(dd.shifts), wasEdited: was });
     S.shifts[dd.key] = JSON.parse(JSON.stringify(dd.shifts));
-    S.editedDays.push(dd.key);
+    if (!was) S.editedDays.push(dd.key);
   });
   try { localStorage.setItem('wcsa_autoshift_undo', JSON.stringify(undo)); } catch (e) {}
   saveS();
@@ -7373,7 +7387,7 @@ function autoShiftUndo() {
   if (!confirm(ok.length + '日分を、たたき台を入れる前の状態に戻します。' + (keep ? '\n（入れたあとに手直しした' + keep + '日分はそのままにします）' : '') + '\nよろしいですか？')) return;
   ok.forEach(function (x) {
     if (x.prev) S.shifts[x.key] = x.prev; else delete S.shifts[x.key];
-    var i = S.editedDays.indexOf(x.key); if (i >= 0) S.editedDays.splice(i, 1);
+    if (!x.wasEdited) { var i = S.editedDays.indexOf(x.key); if (i >= 0) S.editedDays.splice(i, 1); }   // 作り直す前から作ってあった日は「作ってある日」のまま
   });
   try { localStorage.removeItem('wcsa_autoshift_undo'); } catch (e) {}
   saveS();
