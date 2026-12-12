@@ -995,7 +995,8 @@ nav{display:flex;gap:2px}
   <!-- シフトのたたき台を自動で作る【R8.12.12】 -->
   <div class="acard" id="autoShiftCard" style="margin-bottom:18px">
     <div class="acard-title">🤖 シフトのたたき台を自動で作る</div>
-    <div class="muted" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
+    <div class="muted" id="asDescMarco" style="font-size:12px;line-height:1.7;margin-bottom:10px;display:none">マルコは曜日ごとに決まった人で作ります。固定は圷（8時入り）。仲田は水・土・日・月の10時入り、タオ（本店から出向）は火・金の10時入り、ラザは土・日・月・水の9時入りです。終わりの時刻とポジションは、過去12週でその人がいちばん多かったものにします。休みの希望が出ている人は外して注意を出し、出勤の希望は入れます。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
+    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn btn-y" id="asMakeBtn" onclick="autoShiftMake()">たたき台を作る</button>
       <button class="btn btn-s" id="asUndoBtn" style="display:none" onclick="autoShiftUndo()">↩ 入れたたたき台を元に戻す</button>
@@ -1015,6 +1016,7 @@ nav{display:flex;gap:2px}
       </div>
     </div>
     <div class="muted" style="font-size:11px;margin:-4px 0 8px">天気は大洗町（予＝予報・16日先まで／過去日は実際の天気、横の「予」は前日までの予報）。各日の「前月」は4週前・「前年」は52週前の同じ曜日の売上と客数（チャレンジの売上CSVから）。🎌大洗・周辺のイベント　📺テレビ・全国。赤＝影響大</div>
+    <div id="adminLaborSum" style="font-size:12px;margin:-2px 0 8px"></div>
     <div class="acal-grid" id="adminCalGrid">
       <div class="acal-head">日</div><div class="acal-head">月</div><div class="acal-head">火</div>
       <div class="acal-head">水</div><div class="acal-head">木</div><div class="acal-head">金</div>
@@ -6450,6 +6452,7 @@ function renderAdminCal() {
   var yr = S.adminDate.getFullYear(), mo = S.adminDate.getMonth();
   document.getElementById('adminMonthDisp').textContent = yr + '年 ' + (mo+1) + '月';
   autoShiftLabel();
+  laborCtxLoad();
   var grid = document.getElementById('adminCalGrid');
   var days = grid.querySelectorAll('.acal-day');
   var i;
@@ -6481,7 +6484,7 @@ function renderAdminCal() {
     var ds = dayStatusOf(key);
     if (ds === 'closed') statusBadge = '<div style="font-size:9px;color:var(--accent3)">休業</div>';
     else if (ds === 'lunch') statusBadge = '<div style="font-size:9px;color:var(--accent)">L only</div>';
-    cell.innerHTML = '<div class="acal-num">' + d + '</div>' + badge + statusBadge + acalCellExtra(dt);
+    cell.innerHTML = '<div class="acal-num">' + d + '</div>' + badge + statusBadge + laborCellHTML(key, dt) + acalCellExtra(dt);
     (function(date, k){ cell.onclick = function(){ openAdminModal(date); }; })(dt, key);
     grid.appendChild(cell);
   }
@@ -6493,6 +6496,7 @@ function renderAdminCal() {
     c2.innerHTML = '<div class="acal-num">' + (i - last2) + '</div>';
     grid.appendChild(c2);
   }
+  laborMonthSum();
 }
 
 function openAdminModal(date) {
@@ -7078,12 +7082,100 @@ function goToday() {
   S.curDate = new Date();
   renderCal();
 }
+// ===== 人件費率の見込み（本店・目標28%）【R8.12.12】 =====
+// 売上の見込み＝本店（前年の同じ曜日×直近の昨対）＋FishHack（直近8週の同じ曜日の平均）。
+// 人件費の見込み＝シフトの時間×日別人件費ページの単価（この端末に保存されている設定）。計算は autoshift.js。
+var LCTX = { cfg: null, fh: null, fhLoading: false, growth: {} };
+var FH_DB_URL = 'https://fishhack-74de3-default-rtdb.asia-southeast1.firebasedatabase.app';
+function laborCtxLoad() {
+  try { LCTX.cfg = JSON.parse(localStorage.getItem('jinkenhi-v2') || 'null'); } catch (e) { LCTX.cfg = null; }
+  if (LCTX.fh || LCTX.fhLoading || currentShop !== 0 || !adminUnlocked) return;
+  LCTX.fhLoading = true;
+  var t = new Date(), a = dKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 60)), z = dKey(t), tax = (LCTX.cfg && LCTX.cfg.tax) || '税抜';
+  fetch(FH_DB_URL + '/fishhack/deliveries.json?orderBy=' + encodeURIComponent('"date"') + '&startAt=' + encodeURIComponent('"' + a + '"') + '&endAt=' + encodeURIComponent('"' + z + '"'))
+    .then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (data) {
+      var by = {};
+      Object.keys(data || {}).forEach(function (id) {
+        var d = data[id]; if (!d || !d.date || d.source === 'excel') return;
+        // FishHackアプリ・日別人件費ページと同じ計算（伝票ごとに税率別に端数切り捨て）
+        var net = 0, t8 = 0, t10 = 0;
+        (d.items || []).forEach(function (it) { var v = it.total != null ? Math.floor(+it.total || 0) : Math.floor((+it.qty || 0) * (+it.price || 0) - (+it.disc || 0)); net += v; if (+it.tax === 8) t8 += v; else t10 += v; });
+        var k = String(d.date).replace(/\//g, '-');
+        by[k] = (by[k] || 0) + (tax === '税抜' ? net : net + Math.floor(t8 * 0.08) + Math.floor(t10 * 0.10));
+      });
+      LCTX.fh = by; LCTX.fhLoading = false; if (document.getElementById('adminCalGrid')) renderAdminCal();
+    }).catch(function () { LCTX.fh = {}; LCTX.fhLoading = false; });
+}
+function laborReady() { return adminUnlocked && typeof AutoShift !== 'undefined' && !!(LCTX.cfg && LCTX.cfg.staff) && !!ACAL.sales[acalShopKey()]; }
+function laborStore() { return currentShop === 1 ? 'マルコ' : '本店'; }
+// 日別売上1件から金額を取り出す（日別人件費ページと同じ：本店は sales、マルコは税抜／税込の設定で net か gross。推定の日は使わない）
+function laborVal(e) {
+  if (!e) return 0;
+  if (currentShop === 1) { if (e.est) return 0; return +((LCTX.cfg && LCTX.cfg.tax || '税抜') === '税抜' ? e.net : e.gross) || 0; }
+  return +e.sales || 0;
+}
+function laborIsOpen(key) {
+  var st = S.dayStatus && S.dayStatus[key];
+  if (st === 'closed') return false;
+  if (!st && AutoShift.dateOf(key).getDay() === 4) return false;   // 木曜は店休日
+  return true;
+}
+function laborOpenDays(yr, mo) { var n = 0, d; for (d = new Date(yr, mo, 1); d.getMonth() === mo; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) if (laborIsOpen(dKey(d))) n++; return n; }
+// その日の見込み。people を省くと、保存されているシフト（手を入れた日だけ）で計算する
+function laborDay(key, people, planDays) {
+  if (!laborReady()) return null;
+  if (!people) { if (!S.editedDays || S.editedDays.indexOf(key) < 0 || !S.shifts[key]) return null; people = AutoShift.peopleOfDay(S.shifts[key]); }
+  var today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  var sk = acalShopKey(), sales = ACAL.sales[sk];
+  if (!LCTX.growth[sk]) LCTX.growth[sk] = AutoShift.salesGrowth(sales, today, laborVal);
+  var dt = AutoShift.dateOf(key);
+  // FishHackの売上は本店の率にだけ入れる（本店の率は本店＋FishHackで見る）
+  var f = AutoShift.forecastSales(key, sales, currentShop === 0 ? (LCTX.fh || null) : null, today, LCTX.growth[sk], laborVal);
+  var L = AutoShift.dayLabor(people, { cfg: LCTX.cfg, key: key, store: laborStore(), openDays: laborOpenDays(dt.getFullYear(), dt.getMonth()), planDays: planDays || {} });
+  return { sales: f.total, honten: f.honten, fh: f.fh, how: f.how, cost: L.cost, unknown: L.unknown, rate: f.total > 0 ? L.cost / f.total * 100 : null };
+}
+function laborColor(rate) { var t = AutoShift.AUTO_RULES.targetRate; return rate == null ? 'var(--text2)' : rate <= t ? '#1a7f4b' : rate <= t + 3 ? '#b07d00' : '#c0392b'; }
+function laborMan(v) { return (Math.round(v / 1000) / 10).toFixed(1) + '万'; }
+function laborCellHTML(key, dt) {
+  var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  if (dt < t || !laborIsOpenSafe(key)) return '';
+  var x = laborDay(key); if (!x || x.rate == null) return '';
+  return '<div style="font-size:10px;font-weight:700;color:' + laborColor(x.rate) + '">率 ' + x.rate.toFixed(1) + '%</div>';
+}
+function laborIsOpenSafe(key) { return typeof AutoShift !== 'undefined' && laborIsOpen(key); }
+function laborMonthSum() {
+  var el = document.getElementById('adminLaborSum'); if (!el) return;
+  if (typeof AutoShift === 'undefined' || !adminUnlocked) { el.innerHTML = ''; return; }
+  if (!(LCTX.cfg && LCTX.cfg.staff)) { el.innerHTML = '<span class="muted">人件費率の見込みを出すには、この端末で「💴 日別人件費」を一度開いて単価を読み込んでください。</span>'; return; }
+  if (!ACAL.sales[acalShopKey()]) { el.innerHTML = '<span class="muted">売上を読み込み中…</span>'; return; }
+  var yr = S.adminDate.getFullYear(), mo = S.adminDate.getMonth(), t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  var S1 = 0, C1 = 0, n = 0, unk = {}, d;
+  for (d = new Date(yr, mo, 1); d.getMonth() === mo; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    if (d < t) continue; var k = dKey(d); if (!laborIsOpen(k)) continue;
+    var x = laborDay(k); if (!x) continue;
+    S1 += x.sales; C1 += x.cost; n++; x.unknown.forEach(function (u) { unk[u] = 1; });
+  }
+  el.innerHTML = laborSumHTML(S1, C1, n, Object.keys(unk), '今日以降でシフトを作った日');
+}
+function laborSumHTML(sales, cost, n, unknown, what) {
+  if (!n) return '<span class="muted">' + what + 'がまだないため、人件費率の見込みは出ていません（目標' + AutoShift.AUTO_RULES.targetRate + '%）。</span>';
+  var tg = AutoShift.AUTO_RULES.targetRate, rate = sales > 0 ? cost / sales * 100 : null, gap = cost - sales * tg / 100;
+  var h = '<div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--bg);line-height:1.7">'
+    + '<strong>人件費率の見込み</strong>（' + what + ' ' + n + '日分）：<span style="font-size:15px;font-weight:700;color:' + laborColor(rate) + '">' + (rate == null ? '—' : rate.toFixed(1) + '%') + '</span>　目標' + tg + '%<br>'
+    + '売上の見込み ' + laborMan(sales) + '円　人件費の見込み ' + laborMan(cost) + '円　'
+    + (gap > 0 ? '<span style="color:#c0392b">目標まで人件費をあと約' + laborMan(gap) + '円減らす必要があります</span>' : '<span style="color:#1a7f4b">目標より約' + laborMan(-gap) + '円少なく収まっています</span>');
+  if (unknown.length) h += '<br><span style="color:#b07d00">単価がわからず0円で数えた人：' + unknown.map(escHtml).join('・') + '（日別人件費ページで単価を入れてください）</span>';
+  return h + '</div>';
+}
+
 // ===== シフトのたたき台を自動で作る【R8.12.12】 =====
 // 計算は autoshift.js（AutoShift.build）。ここでは画面に出すことと、保存・元に戻すことだけを行う。
 var _asResult = null;   // 画面に出しているたたき台
 function autoShiftLabel() {
   var card = document.getElementById('autoShiftCard'); if (!card) return;
-  card.style.display = currentShop === 0 ? '' : 'none';   // 本店だけ
+  document.getElementById('asDescHonten').style.display = currentShop === 0 ? '' : 'none';
+  document.getElementById('asDescMarco').style.display = currentShop === 1 ? '' : 'none';
+  if (_asResult && _asResult.shop !== currentShop) { _asResult = null; document.getElementById('autoShiftOut').innerHTML = ''; }
   var b = document.getElementById('asMakeBtn'); if (b) b.textContent = (S.adminDate.getMonth() + 1) + '月のたたき台を作る';
   var u = document.getElementById('asUndoBtn'), un = autoShiftUndoData();
   if (u) u.style.display = un ? '' : 'none';
@@ -7092,7 +7184,6 @@ function autoShiftLabel() {
 function autoShiftMake() {
   var out = document.getElementById('autoShiftOut');
   if (typeof AutoShift === 'undefined') { out.innerHTML = '<p class="muted">自動作成の部品（autoshift.js）を読み込めませんでした。ページを開き直してください。</p>'; return; }
-  if (currentShop !== 0) { out.innerHTML = '<p class="muted">いまは本店だけで使えます。</p>'; return; }
   if (!S._loaded) { out.innerHTML = '<p class="muted">シフトを読み込み中です。少し待ってからもう一度押してください。</p>'; return; }
   var yr = S.adminDate.getFullYear(), mo = S.adminDate.getMonth(), today = new Date();
   today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -7100,14 +7191,18 @@ function autoShiftMake() {
   for (d = new Date(yr, mo, 1); d.getMonth() === mo; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) if (d > today) dates.push(dKey(d));
   if (!dates.length) { out.innerHTML = '<p class="muted">この月には、明日以降の日がありません。</p>'; return; }
   out.innerHTML = '<p class="muted">作っています…</p>';
+  var shop = currentShop;
   var make = function (busy) {
-    _asResult = AutoShift.build({ data: { shifts: S.shifts, dayStatus: S.dayStatus, editedDays: S.editedDays, fixed: S.fixed, staff: S.staff },
+    if (shop !== currentShop) return;   // 作っている間に店を切り替えた
+    var data = { shifts: S.shifts, dayStatus: S.dayStatus, editedDays: S.editedDays, fixed: S.fixed, staff: S.staff };
+    if (shop === 1) _asResult = AutoShift.buildMarco({ data: data, dates: dates, today: today, wishes: S.wishes });
+    else _asResult = AutoShift.build({ data: { shifts: S.shifts, dayStatus: S.dayStatus, editedDays: S.editedDays, fixed: S.fixed, staff: S.staff },
       dates: dates, today: today, wishes: S.wishes, busy: busy });
-    _asResult.ym = yr + '-' + (mo + 1);
+    _asResult.ym = yr + '-' + (mo + 1); _asResult.shop = shop;
     autoShiftRender();
   };
-  // マルコのシフト（同じ日に入っている人を本店に重ねないため）
-  if (!db) { make({}); return; }
+  // マルコのシフト（同じ日に入っている人を本店に重ねないため）。マルコは曜日の決まりで作るので読まない
+  if (!db || shop === 1) { make({}); return; }
   db.ref('marco/shifts').orderByKey().startAt(dates[0]).endAt(dates[dates.length - 1]).once('value').then(function (sn) {
     var mv = sn.val() || {}, busy = {};
     Object.keys(mv).forEach(function (k) {
@@ -7126,6 +7221,12 @@ function autoShiftRender() {
   var DOW = ['日','月','火','水','木','金','土'], h = '', nP = 0;
   R.days.forEach(function (dd) { dd.people.forEach(function (p) { if (!p.fixed) nP++; }); });
   h += '<div style="font-size:13px;margin-bottom:8px"><strong>' + R.days.length + '日分</strong>のたたき台を作りました（パートはのべ' + nP + '人）。</div>';
+  // 人件費率の見込み（このたたき台のとおりに入った場合）
+  var LD = {}, planDays = {}, sS = 0, sC = 0, sN = 0, unk = {};
+  R.days.forEach(function (dd) { dd.people.forEach(function (p) { planDays[p.name] = (planDays[p.name] || 0) + 1; }); });
+  R.days.forEach(function (dd) { var x = laborDay(dd.key, dd.people, planDays); LD[dd.key] = x; if (x) { sS += x.sales; sC += x.cost; sN++; x.unknown.forEach(function (u) { unk[u] = 1; }); } });
+  if (laborReady()) h += '<div style="margin-bottom:8px">' + laborSumHTML(sS, sC, sN, Object.keys(unk), 'このたたき台') + '</div>';
+  else h += '<div class="muted" style="font-size:12px;margin-bottom:8px">人件費率の見込みを出すには、この端末で「💴 日別人件費」を一度開いて単価を読み込んでください。</div>';
   if (R.skipped.length) {
     var g = {};
     R.skipped.forEach(function (x) { (g[x.why] = g[x.why] || []).push(+x.key.slice(8) + '日'); });
@@ -7139,6 +7240,8 @@ function autoShiftRender() {
     var col = dd.dow === 0 || dd.holiday ? 'var(--accent3)' : dd.dow === 6 ? 'var(--accent2)' : 'var(--text)';
     h += '<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg)">';
     h += '<div style="font-weight:700;color:' + col + ';margin-bottom:6px">' + (dt.getMonth() + 1) + '/' + dt.getDate() + '（' + DOW[dd.dow] + (dd.holiday ? '・祝' : '') + '）' + (dd.lunchOnly ? '<span class="muted" style="font-weight:400;font-size:11px">　ランチのみ</span>' : '') + '</div>';
+    var lx = LD[dd.key];
+    if (lx && lx.rate != null) h += '<div style="font-size:12px;margin-bottom:4px">見込み：売上 ' + laborMan(lx.sales) + '円（' + escHtml(lx.how) + (lx.fh ? '・FishHack ' + laborMan(lx.fh) + '円込み' : '') + '）　人件費 ' + laborMan(lx.cost) + '円　<strong style="color:' + laborColor(lx.rate) + '">率 ' + lx.rate.toFixed(1) + '%</strong></div>';
     dd.warn.forEach(function (w) { h += '<div style="font-size:12px;color:var(--accent3);margin-bottom:4px">⚠ ' + escHtml(w) + '</div>'; });
     var fx = dd.people.filter(function (p) { return p.fixed; });
     if (fx.length) h += '<div class="muted" style="font-size:12px;margin-bottom:4px">固定：' + fx.map(function (p) { return escHtml(p.name); }).join('・') + '</div>';
