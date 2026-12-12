@@ -31,7 +31,23 @@
     lunchOnlyEnd: '15:00',                // ランチのみの日に、遅くまでの人を何時上がりにするか
     defaultLunch: ['10:30', '15:00'],
     defaultDinner: ['17:30', '21:30'],
-    defaultAll: ['10:30', '21:30']
+    defaultAll: ['10:30', '21:30'],
+    targetRate: 28,                       // 人件費率の目標（％）。売上は本店＋FishHackで見る
+    // シフトの名前と、日別人件費ページの単価（給与システムの氏名）の名前が違う人
+    nameAlias: { 'タオ': 'TRAN THI THAO', 'マガル': 'SOTI MAGAR BISHNU', '佳澄': '清水 佳澄' }
+  };
+
+  // ---- マルコの決まりごと（ランチ営業。人は曜日ごとに決まっている）----
+  var MARCO_RULES = {
+    learnWeeks: 12,
+    closedDow: [4],                                   // 木曜は店休日
+    fixedStart: { '圷': '08:00' },                     // 固定：圷は8時入り
+    people: [
+      { name: '仲田', dow: [3, 6, 0, 1], start: '10:00' },               // 水・土・日・月
+      { name: 'タオ', dow: [2, 5], start: '10:00', note: '本店から出向' }, // 火・金
+      { name: 'ラザ', dow: [6, 0, 1, 3], start: '09:00' }                 // 土・日・月・水
+    ],
+    defaultEnd: '15:00'
   };
 
   // ---- 時刻・日付の小道具 ----
@@ -312,7 +328,162 @@
     return { days: days, skipped: skipped, learned: K };
   }
 
-  var api = { AUTO_RULES: AUTO_RULES, learn: learn, build: build, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
+  // ---- マルコのたたき台 ----
+  // opt: {data, dates, today, wishes, rules}
+  // 終わりの時刻とポジションは、マルコの過去12週でその人がいちばん多かったもの（同じ曜日を優先）。
+  function buildMarco(opt) {
+    var rules = opt.rules || MARCO_RULES, data = opt.data, today = opt.today;
+    var edited = {}; arr(data.editedDays).forEach(function (k) { edited[k] = 1; });
+    var staffSet = {}; arr(data.staff).forEach(function (n) { staffSet[n] = 1; });
+    var from = keyOf(addDays(today, -7 * rules.learnWeeks)), to = keyOf(today), hist = {};
+    Object.keys(data.shifts || {}).forEach(function (k) {
+      if (k < from || k >= to || !edited[k]) return;
+      var dw = dateOf(k).getDay();
+      peopleOfDay(data.shifts[k]).forEach(function (e) {
+        var H = hist[e.name] || (hist[e.name] = { all: { end: {}, pos: {} } });
+        var W = H[dw] || (H[dw] = { end: {}, pos: {} });
+        inc(W.end, e.end); inc(H.all.end, e.end); if (e.pos) { inc(W.pos, e.pos); inc(H.all.pos, e.pos); }
+      });
+    });
+    var usual = function (n, dw, what) { var H = hist[n]; if (!H) return null; return topKey((H[dw] || {})[what]) || topKey(H.all[what]); };
+    var wishBy = {};
+    arr(opt.wishes).forEach(function (w) { (wishBy[w.date] || (wishBy[w.date] = {}))[w.name] = wishBy[w.date][w.name] === 'off' ? 'off' : w.type; });
+    var days = [], skipped = [];
+    opt.dates.forEach(function (k) {
+      var d = dateOf(k), dw = d.getDay(), st = (data.dayStatus || {})[k];
+      if (st === 'closed') { skipped.push({ key: k, why: '休業日' }); return; }
+      if (!st && rules.closedDow.indexOf(dw) >= 0) { skipped.push({ key: k, why: '店休日（木曜）' }); return; }
+      if (edited[k]) { skipped.push({ key: k, why: 'すでに手を入れた日' }); return; }
+      var lunchOnly = st !== 'open', wish = wishBy[k] || {}, out = [], used = {}, warn = [];
+      var put = function (n, start, why, fixed, f) {
+        used[n] = 1;
+        var end = (f && f.end) || usual(n, dw, 'end') || rules.defaultEnd;
+        if (!fixed && lunchOnly && toMin(end) > 17 * 60) end = rules.defaultEnd;
+        var pos = (f && (f.posLunch || f.pos)) || usual(n, dw, 'pos') || '';
+        out.push(fixed ? { name: n, start: start, end: end, fixed: true, fixedDinner: !lunchOnly && toMin(end) > 17 * 60, posB: (f && f.posBefore) || pos, posL: pos, posD: (f && f.posDinner) || pos, why: why }
+                       : { name: n, start: start, end: end, pos: pos, why: why });
+      };
+      // 1) 固定の人（圷は8時入り）
+      // 曜日で決まっている人（タオなど）は、固定のリストに入っていても曜日の決まりを優先する
+      var ruled = rules.people.map(function (r) { return r.name; });
+      var fixedList = arr(data.fixed).filter(function (f) { return ruled.indexOf(f.name) < 0; });
+      Object.keys(rules.fixedStart).forEach(function (n) { if (!fixedList.some(function (f) { return f.name === n; })) fixedList.push({ name: n }); });
+      fixedList.forEach(function (f) {
+        if (wish[f.name] === 'off') { warn.push(f.name + 'さんは休み希望です'); used[f.name] = 1; return; }
+        put(f.name, rules.fixedStart[f.name] || f.start || '08:00', '固定', true, f);
+      });
+      // 2) 曜日で決まっている人
+      rules.people.forEach(function (r) {
+        if (r.dow.indexOf(dw) < 0 || used[r.name]) return;
+        if (wish[r.name] === 'off') { warn.push(r.name + 'さん（' + r.start + '入り）は休み希望です。代わりの人を入れてください'); used[r.name] = 1; return; }
+        put(r.name, r.start, '決まった曜日' + (r.note ? '（' + r.note + '）' : ''));
+      });
+      // 3) 出勤の希望を出している人
+      Object.keys(wish).forEach(function (n) {
+        var w = wish[n]; if (w === 'off' || used[n] || !staffSet[n]) return;
+        if (w === 'dinner' && lunchOnly) { warn.push(n + 'さんはディナー希望ですが、この日はランチのみです'); return; }
+        put(n, w === 'dinner' ? '17:00' : '10:00', '希望（' + ({ lunch: 'ランチ', dinner: 'ディナー', all: '通し', work: '出勤' }[w] || w) + '）で追加');
+      });
+      if (!lunchOnly) warn.push('ディナー営業の日です。ディナーの人は手で入れてください');
+      out.sort(function (a, b) { return (b.fixed ? 1 : 0) - (a.fixed ? 1 : 0) || toMin(a.start) - toMin(b.start); });
+      days.push({ key: k, dow: dw, holiday: isHoliday(d), lunchOnly: lunchOnly, people: out, shifts: toSessions(out, lunchOnly), warn: warn });
+    });
+    return { days: days, skipped: skipped };
+  }
+
+  // ===== 人件費と売上の見込み【R8.12.12】 =====
+  // 単価は日別人件費ページ（labor.html）が端末に保存している設定（localStorage の jinkenhi-v2）をそのまま使う。
+  // 計算のしかたも日別人件費ページと同じ：
+  //   時給の人＝時給×実働＋残業・深夜の割増25%＋交通費/日、会社負担の社会保険・雇用保険・労災を足す
+  //   外注・派遣＝単価×実働
+  //   月給の人＝目標総支給額÷その店の営業日数（＋会社負担の保険料）を営業日に均等に割り振る
+  // 実働は、シフトの時間から休憩を引いたもの（6時間を超えたら45分、8時間を超えたら1時間。労働基準法の最低限）。
+  function staffOf(cfg, name, key, rules) {
+    var st = (cfg && cfg.staff) || {}, nm = null;
+    if (st[name]) nm = name;
+    else if (rules.nameAlias[name] && st[rules.nameAlias[name]]) nm = rules.nameAlias[name];
+    else {
+      var hit = Object.keys(st).filter(function (f) { return f.split(/[ 　]/)[0] === name; });
+      hit = hit.filter(function (f) { return !(st[f].leave && st[f].leave < key); });
+      if (hit.length === 1) nm = hit[0];
+    }
+    return nm ? { name: nm, st: st[nm] } : null;
+  }
+  function workOf(start, end) {
+    var s = toMin(start), e = toMin(end); if (e <= s) e += 24 * 60;
+    var span = e - s, brk = span > 8 * 60 ? 60 : span > 6 * 60 ? 45 : 0, work = (span - brk) / 60;
+    var night = Math.max(0, Math.min(e, 29 * 60) - Math.max(s, 22 * 60)) / 60;
+    return { work: work, ot: Math.max(0, work - 8), night: night };
+  }
+  function num(v) { v = +v; return isFinite(v) ? v : 0; }
+  // people: [{name,start,end}]（固定の社員も含めてよい。月給の人は下でまとめて数える）
+  // ctx: {cfg, key, store:'本店', openDays:その月の営業日数, planDays:{名前:その月の出勤予定日数}}
+  function dayLabor(people, ctx, rules) {
+    rules = rules || AUTO_RULES;
+    var cfg = ctx.cfg || {}, R = cfg.rates || {}, key = ctx.key, store = ctx.store || '本店';
+    var sr = (num(R.kenpo) + num(R.kounen) + num(R.kosodate)) / 100;
+    var res = { cost: 0, hourly: 0, monthly: 0, exec: 0, unknown: [], hours: 0 };
+    var seen = {};
+    (people || []).forEach(function (p) {
+      if (seen[p.name]) return; seen[p.name] = 1;
+      var m = staffOf(cfg, p.name, key, rules);
+      if (!m) { res.unknown.push(p.name); return; }
+      var st = m.st; if (st.include === false || st.type === '月給') return;
+      var w = workOf(p.start, p.end), rate = num(st.rate), g = 0, er = 0;
+      if (!rate) { res.unknown.push(p.name); return; }
+      res.hours += w.work;
+      if (st.type === '時給') {
+        var cm = num(st.cmMonthly) ? num(st.cmMonthly) / Math.max(1, (ctx.planDays || {})[p.name] || 20) : 0;
+        g = rate * w.work + rate * 0.25 * (w.ot + w.night) + num(st.commute) + cm;
+        er = g * ((st.shaho ? sr + (st.kaigo ? num(R.kaigo) / 100 : 0) : 0) + (st.koyo ? num(R.koyo) / 100 : 0) + num(R.rousai) / 100);
+      } else g = rate * w.work;   // 外注・派遣
+      res.hourly += g + er;
+    });
+    var od = Math.max(1, ctx.openDays || 1);
+    Object.keys(cfg.staff || {}).forEach(function (n) {
+      var st = cfg.staff[n];
+      if (st.type !== '月給' || st.include === false || (st.home || '本店') !== store) return;
+      if (st.leave && st.leave < key) return; if (st.hire && st.hire > key) return;
+      var g = num(st.rate) / od, er = g * ((st.shaho ? sr + (st.kaigo ? num(R.kaigo) / 100 : 0) : 0) + (st.koyo ? num(R.koyo) / 100 : 0) + num(R.rousai) / 100);
+      res.monthly += g + er;
+    });
+    var ex = num(cfg.execPay);
+    if (ex > 0) { var hp = Math.min(100, Math.max(0, num(cfg.execHonten != null ? cfg.execHonten : 73))) / 100; res.exec = ex * (store === '本店' ? hp : 1 - hp) / od; }
+    res.cost = res.hourly + res.monthly + res.exec;
+    return res;
+  }
+  // 売上の見込み：前年の同じ曜日（52週前）×直近8週の昨対。前年がない日・前年と比べられる日が28日未満のときは直近4週の同じ曜日の平均。
+  // sales: {YYYYMMDD:{sales}}（WCSAの日別売上）／ fh: {YYYY-MM-DD:金額}（FishHackの納品）
+  function k8(d) { return keyOf(d).replace(/-/g, ''); }
+  // val：日別売上の1件から金額を取り出す（本店は sales、マルコは net／gross）
+  function salesVal(e) { return e ? num(e.sales) : 0; }
+  function salesGrowth(sales, today, val) {
+    val = val || salesVal;
+    var a = 0, b = 0, n = 0;
+    for (var i = 1; i <= 56; i++) {
+      var d = addDays(today, -i), x = val(sales[k8(d)]), y = val(sales[k8(addDays(d, -364))]);
+      if (x > 0 && y > 0) { a += x; b += y; n++; }
+    }
+    var g = n >= 10 && b > 0 ? a / b : 1;
+    return { g: Math.min(1.3, Math.max(0.7, g)), n: n };
+  }
+  function forecastSales(key, sales, fh, today, growth, val) {
+    val = val || salesVal;
+    sales = sales || {}; var d = dateOf(key), py = val(sales[k8(addDays(d, -364))]), h = 0, how;
+    var gr = growth || salesGrowth(sales, today, val);
+    // 前年と比べられる日が4週分そろわないうち（開店1年未満のマルコなど）は、前年を使わず直近の平均で見る
+    if (py > 0 && gr.n >= 28) { h = py * gr.g; how = '前年同じ曜日×昨対' + Math.round(gr.g * 100) + '%'; }
+    else {
+      var v = [], x = addDays(today, -1);
+      for (var i = 0; i < 70 && v.length < 4; i++, x = addDays(x, -1)) if (x.getDay() === d.getDay() && !isHoliday(x) && val(sales[k8(x)]) > 0) v.push(val(sales[k8(x)]));
+      h = v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : 0; how = v.length ? '直近' + v.length + '週の同じ曜日の平均' : '売上の記録なし';
+    }
+    var f = 0;
+    if (fh) { var t = 0; x = addDays(today, -1); var cnt = 0; for (i = 0; i < 56; i++, x = addDays(x, -1)) if (x.getDay() === d.getDay()) { t += num(fh[keyOf(x)]); cnt++; } f = cnt ? t / cnt : 0; }
+    return { honten: Math.round(h), fh: Math.round(f), total: Math.round(h + f), how: how };
+  }
+
+  var api = { AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AutoShift = api;
 })(typeof window !== 'undefined' ? window : this);
