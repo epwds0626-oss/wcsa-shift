@@ -743,6 +743,39 @@ function numsHTML(){
   h+='</div>';
   return h;
 }
+// ===== シフトの定時と実際の勤務時間の差【追加 R8.12.13】 =====
+// 実績は日別人件費ページが打刻から計算して nippo_metrics の g に保存（打刻・時給は代表しか読めないため）。
+// まだ実績がない日（今日など）は、シフトの予定だけを出す。人ごとの金額は代表だけに見せる（時給が逆算できるため）。
+function gapMin(m){if(m==null)return '—';var a=Math.abs(m);return (m>0?'+':m<0?'−':'±')+(a>=60?Math.floor(a/60)+'時間'+(a%60?a%60+'分':''):a+'分')}
+function gapHM(m){return m==null?'':Math.floor(m/60)+':'+String(m%60).padStart(2,'0')}
+function gapCardHTML(){
+  var o=state.calcIn||{}, g=o.m&&o.m.g, adm=state.admin;
+  var h='<div class="card" id="gapBox"><h2>⏱ シフトと実際の勤務時間の差 <span class="note" style="font-weight:500">＋は予定より長く働いた分</span></h2>';
+  if(!g||!g.list){
+    var sh=o.shift, rowsP=[];
+    if(sh){var by={};['before','lunch','dinner'].forEach(function(k){(sh[k]||[]).forEach(function(p){if(!p||!p.name||!p.start||!p.end)return;var a=toMin(p.start),b=toMin(p.end);if(b<=a)b+=1440;var x=by[p.name];if(!x)by[p.name]={a:a,b:b};else{x.a=Math.min(x.a,a);x.b=Math.max(x.b,b)}})});
+      Object.keys(by).sort(function(x,y){return by[x].a-by[y].a}).forEach(function(n){rowsP.push('<tr><td>'+esc(n)+'</td><td>'+gapHM(by[n].a%1440)+'〜'+gapHM(by[n].b%1440)+'</td><td class="note">打刻待ち</td></tr>')})}
+    h+=rowsP.length?'<div class="tw"><table style="min-width:0"><tr><th>名前</th><th>シフトの予定</th><th>実際</th></tr>'+rowsP.join('')+'</table></div>':'<div class="note">この日のシフトが登録されていません。</div>';
+    h+='<div class="note">実際の勤務時間は、打刻が確定した翌日以降、代表が「日別人件費」を開くと入ります。</div></div>';
+    return h;
+  }
+  var tot=g.dy||0, over=g.list.filter(function(x){return x.d>0});
+  h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 8px">'+
+     '<div class="pill" style="flex:1;min-width:140px;background:'+(g.dm>0?'var(--crit-soft)':'var(--surface2)')+';border-radius:10px;padding:8px 12px"><div class="note">差の合計</div><div style="font-size:22px;font-weight:900;color:'+(g.dm>0?'var(--crit)':'inherit')+'">'+gapMin(g.dm)+'</div></div>'+
+     '<div class="pill" style="flex:1;min-width:140px;background:'+(tot>0?'var(--crit-soft)':'var(--surface2)')+';border-radius:10px;padding:8px 12px"><div class="note">金額にすると</div><div style="font-size:22px;font-weight:900;color:'+(tot>0?'var(--crit)':'inherit')+'">'+(tot>0?'+':'')+yen(tot)+'</div></div>'+
+     '<div class="pill" style="flex:1;min-width:140px;background:var(--surface2);border-radius:10px;padding:8px 12px"><div class="note">予定より長く働いた人</div><div style="font-size:22px;font-weight:900">'+over.length+'人</div></div></div>';
+  h+='<div class="tw"><table style="min-width:'+(adm?560:460)+'px"><tr><th>名前</th><th>シフトの予定</th><th>実際（打刻）</th><th>差</th>'+(adm?'<th>差額</th>':'')+'</tr>';
+  g.list.forEach(function(x){
+    var col=x.d>0?'color:var(--crit);font-weight:800':x.d<0?'color:var(--ok);font-weight:700':'';
+    h+='<tr><td>'+esc(x.n)+(x.t?' <span class="note">月給</span>':'')+'</td>'+
+      '<td>'+(x.np?'<span class="note">シフトなし</span>':esc(x.ps)+'〜'+esc(x.pe)+'<div class="note">実働 '+gapHM(x.pm)+'</div>')+'</td>'+
+      '<td>'+(x.nopunch?'<span class="note">打刻なし</span>':esc(x.ai)+'〜'+esc(x.ao)+'<div class="note">実働 '+gapHM(x.am)+'</div>')+'</td>'+
+      '<td style="'+col+'">'+(x.nopunch?'—':gapMin(x.d))+'</td>'+
+      (adm?'<td style="'+col+'">'+(x.y==null?'—':(x.y>0?'+':'')+yen(x.y))+'</td>':'')+'</tr>';
+  });
+  h+='</table></div><div class="note">金額は時給×差の時間です（残業になった分は25％増し）。月給の人は、その月の目標総支給÷173時間で換算しています。社会保険料と交通費は含みません。'+(adm?'':'人ごとの金額は代表だけが見られます。')+'</div></div>';
+  return h;
+}
 function propHTML(p,i){
   p=p||{};
   var adm=state.admin&&p.title;
@@ -774,6 +807,7 @@ function renderWrite(){
   if(!props.length)props=[{}];
   var h='';
   h+='<div id="numsBox">'+numsHTML()+'</div>';
+  h+=gapCardHTML();
   h+=trendCardHTML();
   h+=tipHTML();
   // 社長への情報共有（Musubuには流さない。社長と店長だけが見る）【R8.12.7 「最初に伝えること」から変更・今日のヒントの次へ移動】
