@@ -261,10 +261,25 @@ tbody tr:hover>td{background:color-mix(in srgb,var(--gold) 7%,transparent)}
 #daily .chip{margin-left:0;font-size:10px;padding:0 5px;white-space:nowrap}
 #daily .pill{min-width:0;padding:1px 6px;font-size:inherit}
 #daily .sub2,#daily .yoy{font-size:.86em;white-space:nowrap}
-table.gapt{border-collapse:collapse;margin:4px 0 6px;font-size:12.5px}
-table.gapt th,table.gapt td{border:1px solid var(--line);padding:3px 8px;text-align:right;white-space:nowrap}
-table.gapt th{background:var(--panel);font-weight:700}
-table.gapt .l{text-align:left}
+.gap-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.gap-head h2{margin-right:auto}
+.gap-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px}
+.gap-kpi>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.gap-kpi .lb{font-size:13px;color:var(--sub)}.gap-kpi .v{font-size:28px;font-weight:900;font-family:var(--display);margin-top:2px}
+.gap-kpi>.plus{border-color:#e7b8b1;background:var(--critbg)}.gap-kpi .plus .v{color:var(--crit)}
+table.gapd{border-collapse:collapse;width:100%;font-size:15px}
+table.gapd th,table.gapd td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:right;white-space:nowrap}
+table.gapd th{font-size:13px;color:var(--sub);font-weight:700;background:var(--panel)}
+table.gapd .l{text-align:left}
+table.gapd tr.gd{cursor:pointer}table.gapd tr.gd:hover td{background:color-mix(in srgb,var(--gold) 8%,transparent)}
+table.gapd tr.gd.open td{background:color-mix(in srgb,var(--gold) 14%,transparent)}
+table.gapd .p{color:var(--crit);font-weight:800}table.gapd .m{color:var(--ok);font-weight:700}
+table.gapd tr.tot td{font-weight:900;border-top:2px solid var(--ink)}
+.gap-det{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:4px 0 10px}
+.gap-det table{border-collapse:collapse;width:100%;font-size:14.5px}
+table.gapd .gap-det th,table.gapd .gap-det td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;white-space:nowrap;background:transparent}
+table.gapd .gap-det th{font-size:12.5px;color:var(--sub);font-weight:700}
+.gap-det .s{font-size:12px;color:var(--sub)}
+@media (max-width:700px){.gap-kpi{grid-template-columns:1fr}table.gapd{font-size:14px}}
 </style>
 <script>(function(){function hh(){var h=document.querySelector("header");if(h)document.documentElement.style.setProperty("--hh",h.offsetHeight+"px")}addEventListener("load",hh);addEventListener("resize",hh);document.addEventListener("DOMContentLoaded",hh)})();</script>
 </head><body>
@@ -303,7 +318,7 @@ table.gapt .l{text-align:left}
   <div class="ancmp"><h2>比較 <span class="h2s">年度：前年度の同じ期間 ／ 四半期：前の四半期・前年の同じ四半期</span></h2><div id="anCmpBox"></div></div>
 </section>
 <main id="app" hidden>
-  <nav class="secnav" aria-label="ページ内の移動"><a href="#sec-sum">概要</a><a href="#sec-cmp">比較</a><a href="#sec-trend">推移</a><a href="#sec-daily">日別</a><a href="#sec-dow">曜日区分</a><a href="#sec-prod">人時売上高</a><a href="#sec-set">設定</a></nav>
+  <nav class="secnav" aria-label="ページ内の移動"><a href="#sec-sum">概要</a><a href="#sec-cmp">比較</a><a href="#sec-trend">推移</a><a href="#sec-daily">日別</a><a href="#sec-gap">シフト差</a><a href="#sec-dow">曜日区分</a><a href="#sec-prod">人時売上高</a><a href="#sec-set">設定</a></nav>
   <section id="sec-sum">
     <div class="sum" id="sum"></div>
     <p class="note" id="sumNote"></p>
@@ -349,6 +364,10 @@ table.gapt .l{text-align:left}
     <p class="note" id="colNote"></p>
     <div class="wrap stick" id="dailyWrap"><table id="daily"></table></div>
     <p class="note" id="profitNote"></p>
+  </section>
+  <section id="sec-gap">
+    <div class="gap-head"><h2>シフト差 <span class="h2s">シフトの定時と、実際の勤務時間（打刻）の差</span></h2><span class="seg" id="gapSeg"></span></div>
+    <div id="gapBox"><p class="note">打刻を読み込むと表示されます。</p></div>
   </section>
   <section id="sec-dow">
     <h2>曜日区分の平均</h2>
@@ -1057,19 +1076,6 @@ function renderDaily(){
   const lsub=(c,s)=>{if(!(s>0)||!c)return "";const r=c/s*100,t=num(cfg.target||30);return `<div class="sub2 ${r<=t?"ok":r<=t+5?"w":"c"}">${r.toFixed(1)}%</div>`};
   const pct=(v,s)=>s>0&&v!=null?(v/s*100).toFixed(1)+"%":"—";
   const todayK=dstr(new Date()), inProg=issuesToday(issues);
-  // シフト差（シフトの定時と打刻の実働の差）【追加 R8.12.13】
-  const GT={本店:{m:0,y:0},マルコ:{m:0,y:0}};
-  const gapMinT=m=>{const a=Math.abs(m);return (m>0?"+":m<0?"−":"±")+(a>=60?Math.floor(a/60)+"h"+(a%60?String(a%60).padStart(2,"0"):""):a+"分")};
-  const gapSub=(d,st)=>{if(inProg&&d===todayK)return "";const g=shiftGap(d,st);if(!g)return "";GT[st].m+=g.dm;GT[st].y+=g.dy;
-    if(!g.dm&&!g.dy)return `<div class="sub2">シフト差 ±0</div>`;
-    return `<div class="sub2 ${g.dy>0?"c":"ok"}" title="シフトの定時との差（実働）">シフト差 ${gapMinT(g.dm)} ${g.dy>0?"+":g.dy<0?"−":""}${yen(Math.abs(g.dy))}</div>`};
-  const gapLine=(m,y)=>!m&&!y?`<div class="sub2">シフト差 ±0</div>`:`<div class="sub2 ${y>0?"c":"ok"}">シフト差 ${gapMinT(m)} ${y>0?"+":y<0?"−":""}${yen(Math.abs(y))}</div>`;
-  const gapAll=d=>{if(inProg&&d===todayK)return "";const a=shiftGap(d,"本店"),c=shiftGap(d,"マルコ");if(!a&&!c)return "";return gapLine((a?a.dm:0)+(c?c.dm:0),(a?a.dy:0)+(c?c.dy:0))};
-  const gapTot=st=>GT[st].m||GT[st].y?`<div class="sub2 ${GT[st].y>0?"c":"ok"}">シフト差 ${gapMinT(GT[st].m)} ${GT[st].y>0?"+":GT[st].y<0?"−":""}${yen(Math.abs(GT[st].y))}</div>`:"";
-  const gapDet=d=>{const out=[];STORES.forEach(st=>{const g=shiftGap(d,st);if(!g)return;
-    out.push(`<div class="note" style="margin-top:8px"><b>${st}：シフトの定時と実際の差</b>　合計 ${gapMinT(g.dm)}・${g.dy<0?"−":""}${yen(Math.abs(g.dy))}</div><table class="gapt"><tr><th class="l">名前</th><th>シフト</th><th>打刻</th><th>予定の実働</th><th>実際の実働</th><th>差</th><th>差額</th></tr>`+
-      g.list.map(x=>`<tr><td class="l">${x.n}${x.t?' <span class="chip s">月給</span>':""}</td><td>${x.np?'<span class="note">シフトなし</span>':x.ps+"〜"+x.pe}</td><td>${x.nopunch?'<span class="note">打刻なし</span>':(x.ai||"")+"〜"+(x.ao||"")}</td><td>${x.np?"—":hhmm(x.pm)}</td><td>${x.nopunch?"—":hhmm(x.am)}</td><td style="color:${x.d>0?"var(--crit)":x.d<0?"var(--ok)":"inherit"};font-weight:700">${x.nopunch?"—":gapMinT(x.d)}</td><td>${x.y==null?"—":(x.y>0?"+":x.y<0?"−":"")+yen(Math.abs(x.y))}</td></tr>`).join("")+`</table>`)});
-    return out.join("")};
   shown.forEach(d=>{
     const b=res[d].本店, m=res[d].マルコ, t=b.cost+m.cost, dw=DOW[new Date(d).getDay()];
     const sb=salesOf(d,"本店"), sm=salesOf(d,"マルコ"), sf=fhSales(d), st=(sb||0)+(sm||0)+sf;
@@ -1086,10 +1092,10 @@ function renderDaily(){
     const pv=(PC.provFood&&PC.provFood(ym))||fixedProv(ym);
     const pvChip=pv?'<span class="chip w" title="食材費または固定費が未確定の月のため仮の率で計算">仮</span>':"";
     h+=`<tr class="day${cl?" closed":""}" data-d="${d}"><td class="l">${d.slice(5)} <span class="dow-${hol?"日":dw}">${dw}</span>${hol?'<span class="chip s">'+hol+'</span>':""}${cl?'<span class="chip s">定休</span>':""}</td>
-      <td class="sl">${sb!=null?yen(sb):"—"}${yoyTag(sb,pb)}</td><td>${b.cost?yen(b.cost):"—"}${lsub(b.cost,sb)}${gapSub(d,"本店")}</td><td class="rt">${FS&&sb?yen(FS.h):"—"}${FS?sub(FS.h,sb):""}</td>
-      <td class="sl">${sm!=null?yen(sm):"—"}${yoyTag(sm,pm)}${fbEst.has(d)?'<span class="chip s" title="年間売上CSVの当月累計−同じ月のほかの日の売上。日報一覧CSVを取り込むと確定値になります">推定</span>':""}</td><td>${m.cost?yen(m.cost):"—"}${lsub(m.cost,sm)}${gapSub(d,"マルコ")}</td><td class="rt">${FS&&sm?yen(FS.m):"—"}${FS?sub(FS.m,sm):""}</td>
+      <td class="sl">${sb!=null?yen(sb):"—"}${yoyTag(sb,pb)}</td><td>${b.cost?yen(b.cost):"—"}${lsub(b.cost,sb)}</td><td class="rt">${FS&&sb?yen(FS.h):"—"}${FS?sub(FS.h,sb):""}</td>
+      <td class="sl">${sm!=null?yen(sm):"—"}${yoyTag(sm,pm)}${fbEst.has(d)?'<span class="chip s" title="年間売上CSVの当月累計−同じ月のほかの日の売上。日報一覧CSVを取り込むと確定値になります">推定</span>':""}</td><td>${m.cost?yen(m.cost):"—"}${lsub(m.cost,sm)}</td><td class="rt">${FS&&sm?yen(FS.m):"—"}${FS?sub(FS.m,sm):""}</td>
       <td class="sl rt">${sf?yen(sf):"—"}${FS&&sf?`<div class="sub2">原価 ${yen(FS.f)}</div>`:""}</td>
-      <td class="sl"><b>${st?yen(st):"—"}</b>${yoyTag(rc,rp)}</td><td><b>${t?yen(t):"—"}</b>${gapAll(d)}</td><td>${st>0?lrc(t,st):"—"}</td>
+      <td class="sl"><b>${st?yen(st):"—"}</b>${yoyTag(rc,rp)}</td><td><b>${t?yen(t):"—"}</b></td><td>${st>0?lrc(t,st):"—"}</td>
       <td>${F==null?"—":yen(F)}${pvChip}</td><td>${F!=null&&st>0?pct(F,st):"—"}</td>
       <td>${X==null?"—":yen(X)}</td><td>${X!=null&&st>0?pct(X,st):"—"}</td>
       <td>${live?'<span class="note">勤務中</span>':ov(O)}</td><td class="rt">${orc(O,st)}</td>
@@ -1097,14 +1103,14 @@ function renderDaily(){
     if(openOpen.has(d)) h+=`<tr class="det"><td colspan="18"><div class="det-in">
       <div class="sin"><label for="sb-${d}">本店 売上<input id="sb-${d}" data-d="${d}" data-s="本店" type="number" min="0" step="1" value="${sb??""}"></label>
       <label for="sm-${d}">マルコ 売上<input id="sm-${d}" data-d="${d}" data-s="マルコ" type="number" min="0" step="1" value="${sm??""}"></label></div>
-      ${detail(res[d])}${gapDet(d)}</div></td></tr>`;
+      ${detail(res[d])}</div></td></tr>`;
   });
   const yS=(c,p)=>p>0&&c>0?`<div class="yoy ${c>=p?"up":"down"}">昨対 ${(c/p*100).toFixed(1)}%</div>`:"";
   h+=`<tr class="tot"><td class="l">計${exNote?`<div class="sub2" style="font-weight:400">${exNote}</div>`:""}</td>
-    <td class="sl">${sumS.本店?yen(sumS.本店):"—"}${yS(yy.本店.c,yy.本店.p)}</td><td>${yen(tot.本店)}${lsub(rs.本店.c,rs.本店.s)}${gapTot("本店")}</td><td class="rt">${PT.n?yen(PT.FH):"—"}${PT.n?sub(PT.FH,PT.SH):""}</td>
-    <td class="sl">${sumS.マルコ?yen(sumS.マルコ):"—"}${yS(yy.マルコ.c,yy.マルコ.p)}</td><td>${yen(tot.マルコ)}${lsub(rs.マルコ.c,rs.マルコ.s)}${gapTot("マルコ")}</td><td class="rt">${PT.n?yen(PT.FM):"—"}${PT.n?sub(PT.FM,PT.SM):""}</td>
+    <td class="sl">${sumS.本店?yen(sumS.本店):"—"}${yS(yy.本店.c,yy.本店.p)}</td><td>${yen(tot.本店)}${lsub(rs.本店.c,rs.本店.s)}</td><td class="rt">${PT.n?yen(PT.FH):"—"}${PT.n?sub(PT.FH,PT.SH):""}</td>
+    <td class="sl">${sumS.マルコ?yen(sumS.マルコ):"—"}${yS(yy.マルコ.c,yy.マルコ.p)}</td><td>${yen(tot.マルコ)}${lsub(rs.マルコ.c,rs.マルコ.s)}</td><td class="rt">${PT.n?yen(PT.FM):"—"}${PT.n?sub(PT.FM,PT.SM):""}</td>
     <td class="sl rt">${fhTot?yen(fhTot):"—"}${PT.n&&PT.FF?`<div class="sub2">原価 ${yen(PT.FF)}</div>`:""}</td>
-    <td class="sl">${allS?yen(allS):"—"}${yS(yy.本店.c+yy.マルコ.c,yy.本店.p+yy.マルコ.p)}</td><td>${yen(all)}${GT.本店.m||GT.本店.y||GT.マルコ.m||GT.マルコ.y?gapLine(GT.本店.m+GT.マルコ.m,GT.本店.y+GT.マルコ.y):""}</td><td>${allS?lrc(allC,allS):"—"}</td>
+    <td class="sl">${allS?yen(allS):"—"}${yS(yy.本店.c+yy.マルコ.c,yy.本店.p+yy.マルコ.p)}</td><td>${yen(all)}</td><td>${allS?lrc(allC,allS):"—"}</td>
     <td>${PT.n?yen(PT.F):"—"}</td><td>${PT.n?pct(PT.F,PT.S):"—"}</td><td>${PT.n?yen(PT.X):"—"}</td><td>${PT.n?pct(PT.X,PT.S):"—"}</td>
     <td>${PT.n?ov(PT.O):"—"}</td><td class="rt">${PT.n?orc(PT.O,PT.S):"—"}</td><td>${(hrs.本店+hrs.マルコ).toFixed(1)}</td></tr>`;
   [["平","平日 1日平均"],["休","土日祝 1日平均"]].forEach(([k,lb])=>{const g=PG[k];if(!g.n)return;const O=g.S-g.L-g.F-g.X,n=g.n;
@@ -1128,6 +1134,7 @@ function renderDaily(){
   tb.querySelectorAll(".sin input").forEach(inp=>{inp.onclick=e=>e.stopPropagation();inp.onchange=e=>{
     const d=inp.dataset.d,s=inp.dataset.s;cfg.sales=cfg.sales||{};cfg.sales[d]=cfg.sales[d]||{};cfg.sales[d][s]=inp.value===""?null:num(inp.value);saveCfg();renderDaily()}});
   try{publishNippoMetrics(res,shown,inProg)}catch(e){console.error("日報用の数字の保存に失敗",e)}
+  try{renderGapSec(shown,inProg)}catch(e){console.error("シフト差の表の描画に失敗",e)}
   try{renderTrendL(res,shown,inProg)}catch(e){console.error("推移グラフの描画に失敗",e)}
   try{renderCmp()}catch(e){console.error("1日の比較の描画に失敗",e)}
 }
@@ -1536,6 +1543,56 @@ function trendTipL(r){
 //   nippo_metrics/rates/{honten|marco}      = { foodRate, fhRate, lph:人件費÷実働時間(直近28日), fixedDay:{YYYYMM:1日あたり固定費}, tax, at }
 // 固定費の店別：マルコ＝設定の「マルコ固定費（家賃込み）」の日割り、本店＝全社の固定費からマルコ分を引いた残り（FishHack・共通費・賞与を含む）
 // FishHackの売上・原価は本店に含める（FishHackの作業は本店の人件費に入っているため）
+
+// ===== シフト差の表（本店・マルコ・全社）【追加 R8.12.13】 =====
+// 日ごとに「予定の実働」「実際の実働」「差」「差額」。行をタップすると人ごとの表（店長日報と同じ形）を開く。
+let gapStore="全社", gapOpen=null, gapLast=null;
+const gapFmt=m=>{if(m==null)return "—";const a=Math.abs(Math.round(m));return (m>0?"+":m<0?"−":"±")+(a>=60?Math.floor(a/60)+"時間"+(a%60?a%60+"分":""):a+"分")};
+const gapYen=v=>v==null?"—":(v>0?"+":v<0?"−":"")+yen(Math.abs(v));
+const gapCls=v=>v>0?"p":v<0?"m":"";
+const durHM=m=>m==null?"—":`${Math.floor(m/60)}:${String(Math.round(m)%60).padStart(2,"0")}`;   // 時間の長さ（24時間で戻らない）
+function renderGapSec(shown,inProg){
+  gapLast={shown,inProg};
+  const seg=document.getElementById("gapSeg"), box=document.getElementById("gapBox"); if(!seg||!box)return;
+  seg.innerHTML=["全社","本店","マルコ"].map(s=>`<button type="button"${s===gapStore?' class="on"':""} data-gs="${s}">${s}</button>`).join("");
+  seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{gapStore=b.dataset.gs;renderGapSec(gapLast.shown,gapLast.inProg)});
+  const today=dstr(new Date()), sts=gapStore==="全社"?STORES:[gapStore];
+  const days=[];
+  shown.forEach(d=>{if(inProg&&d===today)return;
+    const gs=sts.map(st=>({st,g:shiftGap(d,st)})).filter(x=>x.g);
+    if(!gs.length)return;
+    const list=[].concat(...gs.map(x=>x.g.list.map(p=>Object.assign({st:x.st},p))));
+    const pm=list.reduce((a,x)=>a+(x.np||x.nopunch?0:x.pm||0),0), am=list.reduce((a,x)=>a+(x.nopunch?0:x.am||0),0);
+    days.push({d,list,pm,am,dm:gs.reduce((a,x)=>a+x.g.dm,0),dy:gs.reduce((a,x)=>a+x.g.dy,0)});
+  });
+  if(!days.length){box.innerHTML=`<p class="note">${Object.keys(SHIFTS.本店).length?"この期間に、シフトと打刻がそろっている日がありません。":"シフトを読み込み中です…"}</p>`;return}
+  if(gapOpen==null||(gapOpen&&!days.some(x=>x.d===gapOpen)))gapOpen=days[days.length-1].d;   // ""＝すべて閉じた状態
+  const T={pm:0,am:0,dm:0,dy:0,over:0};days.forEach(x=>{T.pm+=x.pm;T.am+=x.am;T.dm+=x.dm;T.dy+=x.dy;if(x.dm>0)T.over++});
+  const dl=d=>{const dw=DOW[new Date(d).getDay()],hol=HOLIDAYS[d];return `${+d.slice(5,7)}/${+d.slice(8)}（<span class="dow-${hol?"日":dw}">${dw}</span>）`};
+  let h=`<div class="gap-kpi"><div class="${T.dm>0?"plus":""}"><div class="lb">差の合計（${gapStore}・${days.length}日）</div><div class="v">${gapFmt(T.dm)}</div></div>`+
+    `<div class="${T.dy>0?"plus":""}"><div class="lb">金額にすると</div><div class="v">${gapYen(T.dy)}</div></div>`+
+    `<div><div class="lb">予定より長く働いた日</div><div class="v">${T.over}日 <span style="font-size:15px;font-weight:700;color:var(--sub)">／${days.length}日</span></div></div></div>`;
+  h+=`<div class="wrap"><table class="gapd"><thead><tr><th class="l">日付</th><th>予定の実働</th><th>実際の実働</th><th>差</th><th>差額</th><th class="l">予定より長く働いた人</th></tr></thead><tbody>`;
+  days.slice().reverse().forEach(x=>{
+    const over=x.list.filter(p=>p.d>0).sort((a,b)=>b.d-a.d).slice(0,3).map(p=>`${p.n} ${gapFmt(p.d)}`).join("、");
+    const op=x.d===gapOpen;
+    h+=`<tr class="gd${op?" open":""}" data-gd="${x.d}"><td class="l"><b>${dl(x.d)}</b> <span class="note">${op?"▲":"▼"}</span></td><td>${durHM(x.pm)}</td><td>${durHM(x.am)}</td><td class="${gapCls(x.dm)}">${gapFmt(x.dm)}</td><td class="${gapCls(x.dy)}">${gapYen(x.dy)}</td><td class="l" style="white-space:normal">${over||'<span class="note">なし</span>'}</td></tr>`;
+    if(op){
+      const multi=gapStore==="全社";
+      h+=`<tr><td colspan="6" style="padding:0 0 0 0;border:0"><div class="gap-det"><table><tr>${multi?"<th>店</th>":""}<th>名前</th><th>シフトの予定</th><th>実際（打刻）</th><th>差</th><th>差額</th></tr>`+
+        x.list.map(p=>`<tr>${multi?`<td>${p.st}</td>`:""}<td><b>${p.n}</b>${p.t?' <span class="chip s">月給</span>':""}</td>`+
+          `<td>${p.np?'<span class="s">シフトなし</span>':`${p.ps}〜${p.pe}<div class="s">実働 ${durHM(p.pm)}</div>`}</td>`+
+          `<td>${p.nopunch?'<span class="s">打刻なし</span>':`${p.ai}〜${p.ao}<div class="s">実働 ${durHM(p.am)}</div>`}</td>`+
+          `<td class="${p.nopunch?"":gapCls(p.d)}" style="font-weight:800;color:${p.d>0?"var(--crit)":p.d<0?"var(--ok)":"inherit"}">${p.nopunch?"—":gapFmt(p.d)}</td>`+
+          `<td style="color:${p.y>0?"var(--crit)":p.y<0?"var(--ok)":"inherit"}">${p.y==null?"—":gapYen(p.y)}</td></tr>`).join("")+`</table></div></td></tr>`;
+    }
+  });
+  h+=`<tr class="tot"><td class="l">計（${days.length}日）</td><td>${durHM(T.pm)}</td><td>${durHM(T.am)}</td><td class="${gapCls(T.dm)}">${gapFmt(T.dm)}</td><td class="${gapCls(T.dy)}">${gapYen(T.dy)}</td><td></td></tr></tbody></table></div>`;
+  h+=`<p class="note">差＝実際の実働−シフトの予定の実働。「予定の実働」は打刻があった人の分だけを合計しています（休憩はシフトの予定は6時間超45分・8時間超1時間、実際は打刻の休憩で計算）。金額は時給×差の時間（残業になった分は25％増し）。月給の人はその月の目標総支給÷173時間で換算。社会保険料・交通費は含みません。勤務中の今日は出しません。行をタップすると人ごとの表を開きます。</p>`;
+  box.innerHTML=h;
+  box.querySelectorAll("tr.gd").forEach(tr=>tr.onclick=()=>{const d=tr.dataset.gd;gapOpen=gapOpen===d?"":d;renderGapSec(gapLast.shown,gapLast.inProg)});
+}
+
 // ===== シフトの定時と実際の勤務時間の差（店長日報用）【追加 R8.12.13】 =====
 // シフト（wcsa/shifts・marco/shifts）の予定と、打刻の実働を人ごとに比べ、差を分と金額で nippo_metrics の g に入れる。
 //   g = { list:[{n:名前, ps:予定入り, pe:予定上がり, ai:出勤, ao:退勤, pm:予定の実働(分), am:実際の実働(分), d:差(分), y:差額(円), t:'月'=月給, np:シフトなし, nopunch:打刻なし}], dm:差の合計(分), dy:差額の合計(円) }
