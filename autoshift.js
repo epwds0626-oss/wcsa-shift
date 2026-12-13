@@ -48,7 +48,13 @@
     // 人ごとの決まり【R8.12.13】
     defaultPos: { '塙': 'フロントマネージャー' },          // いつものポジション（洗い場の枠に入るときは洗い場）
     substitutes: { '武田': '半谷' },                        // 休みのときの代わり（武田が休みなら半谷）
-    weekdayLunchOnly: ['梅原'],                             // 基本は平日のランチだけ（土日祝・ディナーは希望がなければ入れない）
+    weekdayLunchOnly: ['梅原'],
+    // ホールのできること【R8.12.13】。ここにいない人は、どのポジションもできる扱い（ただしむずかしいポジションは後回し）
+    hallSkills: {
+      all: ['塙', '寺山', 'タオ', '仲田', '梅原'],
+      limited: { '石井': ['洗い場', 'フードランナー', 'ドリンカー'], '半谷': ['洗い場', 'フードランナー', 'ドリンカー'] },   // デシャップはほかにいなければ
+      student: { '山﨑': ['フードランナー', 'バスボーイ', 'ドリンカー'], '山崎': ['フードランナー', 'バスボーイ', 'ドリンカー'], '佐々木': ['フードランナー', 'バスボーイ', 'ドリンカー'] }
+    },                             // 基本は平日のランチだけ（土日祝・ディナーは希望がなければ入れない）
     // マルコが休みで本店が営業する日：マルコの人を本店に入れ、本店の社員のポジションを変える
     marcoClosedHonten: {
       pos: { '小沼': '刺場補助', '勘田': '揚場補助' },
@@ -469,11 +475,13 @@
           : 'マルコに入らない日なので、本店の' + c.map(function (x) { return { before: '営業前', lunch: 'ランチ', dinner: 'ディナー' }[x.sess] + 'は' + (x.to || '（未設定）'); }).join('・')));
       });
       // 平日ホールの決まり：フロントマネージャーがいるときは、もう一人のホールをデシャップに
-      var hr = hallRule(adj.day, k, usualPos, lunchOnly);
+      var lock = {}; if (opt.marcoClosed && opt.marcoClosed[k] && rules.marcoClosedHonten) rules.marcoClosedHonten.add.forEach(function (a) { lock[a.name] = a.pos; });
+      var hr = hallAssign(adj.day, k, { busy: !!busy_, usualPos: usualPos, defaultPos: rules.defaultPos, skills: rules.hallSkills, lunchOnly: lunchOnly, lock: lock });
       hr.notes.forEach(function (x) { warn.push(x); });
       hr.changes.forEach(function (c) {
         var p = out.filter(function (x) { return x.name === c.name; })[0];
-        if (p && p.fixed) { if (c.sess === 'before') p.posB = c.to; if (c.sess === 'lunch') p.posL = c.to; } else if (p) p.pos = c.to;
+        if (p && p.fixed) { if (c.sess === 'before') p.posB = c.to; if (c.sess === 'lunch') p.posL = c.to; if (c.sess === 'dinner') p.posD = c.to; }
+        else if (p && c.sess !== 'dinner') p.pos = c.to;   // 一覧に出すのは昼のポジション（ディナーのポジションはシフトの中に入る）
       });
       days.push({ key: k, dow: d.getDay(), holiday: isHoliday(d), lunchOnly: lunchOnly, busy: busy_, busyLevel: bi.level, people: out, shifts: hr.day, warn: warn, info: info });
     });
@@ -617,6 +625,90 @@
       }
       out[se] = rows;
     });
+    return { day: out, changes: changes, notes: notes };
+  }
+
+  // ===== ホールのポジションを決める【R8.12.13】 =====
+  // その時間帯のホールの人数に合わせて、次の順でポジションを埋める。
+  //   ふつうの日：フロントマネージャー → デシャップ → ドリンカー → 案内フォロワー → フードランナー → バスボーイ（7人目からはフードランナー・バスボーイ）
+  //   忙しい日　：フロントマネージャー → デシャップ → 案内フォロワー → ドリンカー → フードランナー → バスボーイ（各1人ずつ）
+  //   ホールが1人だけならデシャップ。フロントマネージャー・案内フォロワーは1人まで。デシャップが1人いれば、次の人はドリンカー。
+  // だれを当てるか：できる人の中から、今のポジション・いつものポジション（塙はフロントマネージャー）が同じ人、むずかしいポジションほど力のある人。
+  var POS_FM = 'フロントマネージャー', POS_ANNAI = '案内フォロワー', POS_DRINK = 'ドリンカー', POS_FR = 'フードランナー', POS_BUS = 'バスボーイ';
+  var HARD_POS = [POS_FM, POS_ANNAI, DESHAP_POS];
+  function hallAbility(name, skills) {
+    skills = skills || {};
+    if ((skills.all || []).indexOf(name) >= 0) return { rank: 3, can: null };
+    if (skills.limited && skills.limited[name]) return { rank: 1, can: skills.limited[name], fallback: [DESHAP_POS] };
+    if (skills.student && skills.student[name]) return { rank: 0, can: skills.student[name] };
+    return { rank: 2, can: null };   // わからない人は全部できる扱い（むずかしいポジションは力のある人のあと）
+  }
+  function canDo(ab, pos, fallback) { return !ab.can || ab.can.indexOf(pos) >= 0 || (fallback && (ab.fallback || []).indexOf(pos) >= 0); }
+  function assignSession(rows, busy, opt) {
+    var lock = opt.lock || {};
+    var allHall = rows.filter(function (r) { return HALL_POS.indexOf(r.pos) >= 0 || r.pos === '' || (lock[r.name] && HALL_POS.indexOf(lock[r.name]) >= 0); });
+    var changes = [], notes = [];
+    // ポジションを決めてある人（マルコ休業日の仲田など）はそのまま。その人のポジションは埋まった扱い
+    var taken = [];
+    rows.forEach(function (r) { if (lock[r.name]) { if (r.pos !== lock[r.name]) { changes.push({ name: r.name, from: r.pos, to: lock[r.name] }); r.pos = lock[r.name]; } taken.push(r.pos); } });
+    var hall = allHall.filter(function (r) { return !lock[r.name]; });
+    if (!hall.length) { if (allHall.length && taken.indexOf(DESHAP_POS) < 0) notes.push('デシャップができる人がいません'); return { changes: changes, notes: notes }; }
+    var n = hall.length, order;
+    var base = busy ? [POS_FM, DESHAP_POS, POS_ANNAI, POS_DRINK, POS_FR, POS_BUS] : [POS_FM, DESHAP_POS, POS_DRINK, POS_ANNAI, POS_FR, POS_BUS];
+    taken.forEach(function (p) { var i = base.indexOf(p); if (i >= 0) base.splice(i, 1); });
+    if (n === 1 && taken.indexOf(DESHAP_POS) < 0) order = [DESHAP_POS];
+    else order = base;
+    while (order.length < n) order.push(order.length % 2 ? POS_BUS : POS_FR);
+    var left = hall.slice(), got = {};
+    order.slice(0, n).forEach(function (pos) {
+      var pick = function (fb) {
+        var c = left.filter(function (r) { return canDo(hallAbility(r.name, opt.skills), pos, fb); });
+        c.sort(function (a, b) {
+          var sa = 0, sb = 0, aa = hallAbility(a.name, opt.skills), ab = hallAbility(b.name, opt.skills);
+          if (opt.defaultPos && opt.defaultPos[a.name] === pos) sa += 50; if (opt.defaultPos && opt.defaultPos[b.name] === pos) sb += 50;
+          if (opt.defaultPos && opt.defaultPos[a.name] && opt.defaultPos[a.name] !== pos) sa -= 20; if (opt.defaultPos && opt.defaultPos[b.name] && opt.defaultPos[b.name] !== pos) sb -= 20;
+          if ((opt.prefer || {})[a.name] === pos) sa += 30; if ((opt.prefer || {})[b.name] === pos) sb += 30;
+          if (a.pos === pos) sa += 20; if (b.pos === pos) sb += 20;
+          if (opt.usualPos && opt.usualPos(a.name) === pos) sa += 10; if (opt.usualPos && opt.usualPos(b.name) === pos) sb += 10;
+          if (HARD_POS.indexOf(pos) >= 0) { sa += aa.rank * 5; sb += ab.rank * 5; } else { sa -= aa.rank; sb -= ab.rank; }   // やさしいポジションは力のある人を残す
+          return sb - sa || toMin(a.start) - toMin(b.start);
+        });
+        return c[0];
+      };
+      var r = pick(false) || (pos === DESHAP_POS ? pick(true) : null);   // 石井・半谷はデシャップができる人がほかにいないときだけ
+      if (!r) return;
+      left.splice(left.indexOf(r), 1); got[r.name] = pos;
+    });
+    // 残った人（できるポジションが埋まっていた人）は、できるやさしいポジションへ
+    left.forEach(function (r) {
+      var ab = hallAbility(r.name, opt.skills);
+      got[r.name] = [POS_FR, POS_DRINK, POS_BUS].filter(function (p) { return canDo(ab, p); })[0] || r.pos || POS_FR;
+    });
+    hall.forEach(function (r) { if (got[r.name] && got[r.name] !== r.pos) { changes.push({ name: r.name, from: r.pos, to: got[r.name] }); r.pos = got[r.name]; } });
+    if (!hall.some(function (r) { return r.pos === DESHAP_POS; }) && taken.indexOf(DESHAP_POS) < 0) notes.push('デシャップができる人がいません');
+    return { changes: changes, notes: notes };
+  }
+  // day: その日のシフト ／ opt: {busy, usualPos(名前,時間帯), defaultPos, skills, lunchOnly}
+  // ランチで決めたポジションを営業前にもそのまま使い、ディナーはディナーの人数で決め直す（ランチと同じポジションを優先）
+  function hallAssign(day, key, opt) {
+    opt = opt || {};
+    var out = { before: [], lunch: [], dinner: [] }, changes = [], notes = [], SL = { before: '営業前', lunch: 'ランチ', dinner: 'ディナー' };
+    ['before', 'lunch', 'dinner'].forEach(function (se) { out[se] = arr(day && day[se]).map(function (e) { return { name: e.name, start: e.start, end: e.end, pos: e.pos || '' }; }); });
+    var up = function (se) { return opt.usualPos ? function (n) { return opt.usualPos(n, se); } : null; };
+    var L = assignSession(out.lunch, !!opt.busy, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('lunch'), lock: opt.lock });
+    L.changes.forEach(function (c) { c.sess = 'lunch'; changes.push(c); }); L.notes.forEach(function (x) { if (out.lunch.length) notes.push('ランチに' + x); });
+    var lp = {}; out.lunch.forEach(function (r) { lp[r.name] = r.pos; });
+    var beforeLeft = [];
+    out.before.forEach(function (r) {
+      if (HALL_POS.indexOf(r.pos) < 0 && r.pos !== '') return;
+      if (lp[r.name] && HALL_POS.indexOf(lp[r.name]) >= 0) { if (r.pos !== lp[r.name]) { changes.push({ name: r.name, sess: 'before', from: r.pos, to: lp[r.name] }); r.pos = lp[r.name]; } }
+      else beforeLeft.push(r);
+    });
+    if (beforeLeft.length) { var B = assignSession(beforeLeft, false, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('before'), lock: opt.lock }); B.changes.forEach(function (c) { c.sess = 'before'; changes.push(c); }); }
+    if (!opt.lunchOnly && out.dinner.length) {
+      var D = assignSession(out.dinner, !!opt.busy, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('dinner'), prefer: lp, lock: opt.lock });
+      D.changes.forEach(function (c) { c.sess = 'dinner'; changes.push(c); }); D.notes.forEach(function (x) { notes.push('ディナーに' + x); });
+    }
     return { day: out, changes: changes, notes: notes };
   }
 
@@ -772,7 +864,7 @@
     return { honten: Math.round(h), fh: Math.round(f), total: Math.round(h + f), how: how };
   }
 
-  var api = { parseWishTime: parseWishTime, marcoClosedRule: marcoClosedRule, busyInfo: busyInfo, hallRule: hallRule, usualTimeFn: usualTimeFn, wishCheck: wishCheck, applyWishFix: applyWishFix, HELP_POS: HELP_POS, usualPosFn: usualPosFn, adjustForMarco: adjustForMarco, marcoDayPeople: marcoDayPeople, AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
+  var api = { hallAssign: hallAssign, hallAbility: hallAbility, parseWishTime: parseWishTime, marcoClosedRule: marcoClosedRule, busyInfo: busyInfo, hallRule: hallRule, usualTimeFn: usualTimeFn, wishCheck: wishCheck, applyWishFix: applyWishFix, HELP_POS: HELP_POS, usualPosFn: usualPosFn, adjustForMarco: adjustForMarco, marcoDayPeople: marcoDayPeople, AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AutoShift = api;
 })(typeof window !== 'undefined' ? window : this);
