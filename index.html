@@ -996,7 +996,7 @@ nav{display:flex;gap:2px}
   <div class="acard" id="autoShiftCard" style="margin-bottom:18px">
     <div class="acard-title">🤖 シフトのたたき台を自動で作る</div>
     <div class="muted" id="asDescMarco" style="font-size:12px;line-height:1.7;margin-bottom:10px;display:none">マルコは曜日ごとに決まった人で作ります。固定は圷（8時入り）。仲田は水・土・日・月の10時入り、タオ（本店から出向）は火・金の10時入り、ラザは土・日・月・水の9時入りです。終わりの時刻とポジションは、過去12週でその人がいちばん多かったものにします。休みの希望が出ている人は外して注意を出し、出勤の希望は入れます。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」は、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
-    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。ランチ・ディナーには必ずデシャップを置き、平日はフロントマネージャーと組むホールをデシャップにします。忙しい日（三連休以上の初日・中日、GW・お盆・年末年始、大洗の「影響大」のイベント、昨年の同じ日の売上がその頃の土曜の1.2倍以上の日）は、土曜の顔ぶれで昼を1人増やし、ディナーを忙しい土曜の人数にします。昨年が土曜の1.4倍以上の日は、昼とディナーをさらに1人ずつ増やします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」を押すと、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
+    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。希望のメモに時間（例：11時〜）があればその時間にします。塙はフロントマネージャー、武田が休みなら半谷が洗い場、梅原は平日のランチだけです。マルコが休みの日は、圷（揚場）と仲田（10:30〜21:30・案内フォロワー）を本店に入れ、小沼は刺場補助・勘田は揚場補助にします。ランチ・ディナーには必ずデシャップを置き、平日はフロントマネージャーと組むホールをデシャップにします。忙しい日（三連休以上の初日・中日、GW・お盆・年末年始、大洗の「影響大」のイベント、昨年の同じ日の売上がその頃の土曜の1.2倍以上の日）は、土曜の顔ぶれで昼を1人増やし、ディナーを忙しい土曜の人数にします。昨年が土曜の1.4倍以上の日は、昼とディナーをさらに1人ずつ増やします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」を押すと、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn btn-y" id="asMakeBtn" onclick="autoShiftMake()">たたき台を作る</button>
       <button class="btn btn-s" id="asRedoBtn" onclick="autoShiftMake(true)">🔁 丸ごと作り直す</button>
@@ -6553,7 +6553,8 @@ function renderAdminOtherShop(key) {
       });
     }
     // 【R8.12.12】本店の画面では、マルコに入っている人のポジションを本店のシフトに合わせる
-    if (oi === 1) honMarcoAdjust(key, st === 'closed' ? {} : AutoShift.marcoDayPeople(sh, [], true, st));
+    var mClosed = st === 'closed' || (!r[1].val() && AutoShift.dateOf(key).getDay() === 4);   // マルコは木曜が店休日
+    if (oi === 1) honMarcoAdjust(key, mClosed ? {} : AutoShift.marcoDayPeople(sh, [], true, st), mClosed);
     if (st === 'closed') { box.innerHTML = '<p class="muted">' + oName + 'は休業日です</p>'; return; }
     var sess = [{k:'before',l:'営業前',c:'var(--before)'},{k:'lunch',l:'ランチ',c:'var(--lunch)'},{k:'dinner',l:'ディナー',c:'var(--dinner)'}];
     if (st === 'lunch') sess = sess.filter(function(x){ return x.k !== 'dinner'; });
@@ -7116,20 +7117,24 @@ function honMarcoAdjDesc(changes) {
   return Object.keys(by).map(function (k) { var x = by[k]; return escHtml(x.c.name) + 'さんの' + x.s.join('・') + '：' + escHtml(x.c.from || '未設定') + ' → <strong>' + escHtml(x.c.to || '未設定') + '</strong>'; }).join('<br>');
 }
 // マルコに合わせる直し＋平日ホールの決まり（フロントマネージャーがいれば、もう一人のホールはデシャップ）
-function honAdjustDay(key, marco, t) {
-  var up = AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t);
-  var a = AutoShift.adjustForMarco(S.shifts[key], marco, up);
-  var h = AutoShift.hallRule(a.day, key, up, dayStatusOf(key) === 'lunch');
-  return { day: h.day, changes: a.changes.concat(h.changes), notes: h.notes };
+function honAdjustDay(key, marco, t, marcoClosed) {
+  var up = AutoShift.usualPosFn({ shifts: S.shifts, editedDays: S.editedDays }, t), lo = dayStatusOf(key) === 'lunch';
+  var a = AutoShift.adjustForMarco(S.shifts[key], marco, up), ch = a.changes, adds = [], day = a.day;
+  // 【R8.12.13】マルコが休みの日：圷・仲田を本店へ、小沼は刺場補助・勘田は揚場補助
+  if (marcoClosed) { var mc = AutoShift.marcoClosedRule(day, lo); day = mc.day; ch = ch.concat(mc.changes); adds = mc.adds; }
+  var h = AutoShift.hallRule(day, key, up, lo);
+  return { day: h.day, changes: ch.concat(h.changes), adds: adds, notes: h.notes };
 }
-function honMarcoAdjust(key, marco) {
+function honMarcoAdjust(key, marco, marcoClosed) {
   var el = document.getElementById('adminMarcoAdj'); if (!el) return;
   el.innerHTML = ''; _marcoAdjPending = null;
   if (currentShop !== 0 || typeof AutoShift === 'undefined' || !S.adminSelDate || dKey(S.adminSelDate) !== key || !S.shifts[key]) return;
   var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());
-  var adj = honAdjustDay(key, marco, t);
+  var adj = honAdjustDay(key, marco, t, marcoClosed);
   var notes = adj.notes.length ? '<br>' + adj.notes.map(function (x) { return '⚠ ' + escHtml(x); }).join('<br>') : '';
-  if (!adj.changes.length) {
+  var addTxt = adj.adds.length ? '<br>' + adj.adds.map(function (a) { return 'マルコ休業日なので ' + escHtml(a.name) + 'さんを本店に入れる：<strong>' + a.start + '〜' + a.end + '・' + escHtml(a.pos) + '</strong>'; }).join('<br>') : '';
+  notes = addTxt + notes;
+  if (!adj.changes.length && !adj.adds.length) {
     if (notes) el.innerHTML = '<div style="border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12px;line-height:1.7;background:rgba(232,74,106,0.08);border:1px solid var(--accent3)">デシャップの確認' + notes + '</div>';
     return;
   }
@@ -7139,7 +7144,7 @@ function honMarcoAdjust(key, marco) {
     el.innerHTML = '<div style="' + box + 'background:var(--surface2);border:1px solid var(--border)">🔁 マルコのシフトと平日ホールの決まりに合わせて直しました。<br>' + honMarcoAdjDesc(adj.changes) + notes + '</div>';
     return;
   }
-  _marcoAdjPending = { key: key, marco: marco };
+  _marcoAdjPending = { key: key, marco: marco, closed: marcoClosed };
   el.innerHTML = '<div style="' + box + 'background:rgba(232,200,74,0.18);border:1px solid var(--accent)">⚠ マルコのシフトかホールの決まり（ランチ・ディナーにデシャップを必ず置く。平日はフロントマネージャーがいれば、もう一人のホールはデシャップ）と合っていません。<br>' + honMarcoAdjDesc(adj.changes) + notes
     + '<br><button class="btn btn-y" style="margin-top:6px;padding:6px 12px;font-size:12px" onclick="honMarcoAdjustApply()">決まりに合わせて直す</button></div>';
 }
@@ -7147,7 +7152,7 @@ function honMarcoAdjustApply() {
   var p = _marcoAdjPending, el = document.getElementById('adminMarcoAdj');
   if (!p || !S.adminSelDate || dKey(S.adminSelDate) !== p.key) return;
   var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());   // 直す直前のシフトで計算し直す（希望の直しと重なっても消さない）
-  S.shifts[p.key] = honAdjustDay(p.key, p.marco, t).day;
+  S.shifts[p.key] = honAdjustDay(p.key, p.marco, t, p.closed).day;
   if (S.editedDays.indexOf(p.key) < 0) S.editedDays.push(p.key);
   saveS(); _marcoAdjPending = null;
   renderAdminModal(); renderAdminCal();
@@ -7159,24 +7164,25 @@ function honMarcoAdjustApply() {
 // 「希望どおりに直す」ボタンを出す。押したときだけ保存する。入れる時間とポジションはその人のいつものもの。
 function honWishFix(key) {
   if (typeof AutoShift === 'undefined' || !S.shifts[key]) return null;
-  var wish = {};
-  (S.wishes || []).forEach(function (w) { if (w && w.date === key) wish[w.name] = wish[w.name] === 'off' ? 'off' : w.type; });
+  var wish = {}, notes = {};
+  (S.wishes || []).forEach(function (w) { if (w && w.date === key) { wish[w.name] = wish[w.name] === 'off' ? 'off' : w.type; if (w.type !== 'off' && w.note) notes[w.name] = w.note; } });
   if (!Object.keys(wish).length) return null;
   var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate());
   var data = { shifts: S.shifts, editedDays: S.editedDays };
   return AutoShift.wishCheck(S.shifts[key], wish, { staff: S.staff, lunchOnly: dayStatusOf(key) === 'lunch',
-    usualTime: AutoShift.usualTimeFn(data, t), usualPos: AutoShift.usualPosFn(data, t) });
+    usualTime: AutoShift.usualTimeFn(data, t), usualPos: AutoShift.usualPosFn(data, t), notes: notes, defaultPos: currentShop === 0 ? AutoShift.AUTO_RULES.defaultPos : {} });
 }
 function honWishCheck() {
   var el = document.getElementById('adminWishAdj'); if (!el) return;
   el.innerHTML = '';
   if (!S.adminSelDate || !document.getElementById('adminModal').classList.contains('open')) return;
   var key = dKey(S.adminSelDate), fix = honWishFix(key);
-  if (!fix || (!fix.removes.length && !fix.adds.length && !fix.notes.length)) return;
+  if (!fix || (!fix.removes.length && !fix.adds.length && !fix.notes.length && !fix.retime.length)) return;
   var L = { lunch: 'ランチ', dinner: 'ディナー', all: '通し', work: '出勤' }, h = [];
   fix.removes.forEach(function (n) { h.push(escHtml(n) + 'さんは休み希望です → シフトから外す'); });
+  fix.retime.forEach(function (r) { h.push(escHtml(r.name) + 'さんは希望の時間と違います（今 ' + r.from + '） → <strong>' + r.start + '〜' + r.end + '</strong>に直す'); });
   fix.adds.forEach(function (a) { h.push(escHtml(a.name) + 'さんは' + (L[a.type] || a.type) + '希望です → <strong>' + a.start + '〜' + a.end + (a.pos ? '・' + escHtml(a.pos) : '') + '</strong>で入れる'); });
-  var act = fix.removes.length || fix.adds.length;
+  var act = fix.removes.length || fix.adds.length || fix.retime.length;
   el.innerHTML = '<div style="border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12px;line-height:1.7;background:rgba(74,158,232,0.12);border:1px solid var(--accent2)">💬 希望とシフトが合っていません。<br>'
     + h.join('<br>') + (fix.notes.length ? (h.length ? '<br>' : '') + fix.notes.map(function (x) { return '⚠ ' + escHtml(x); }).join('<br>') : '')
     + (act ? '<br><button class="btn btn-y" style="margin-top:6px;padding:6px 12px;font-size:12px" onclick="honWishApply()">希望どおりに直す</button>' : '') + '</div>';
@@ -7184,7 +7190,7 @@ function honWishCheck() {
 function honWishApply() {
   if (!S.adminSelDate) return;
   var key = dKey(S.adminSelDate), fix = honWishFix(key);
-  if (!fix || (!fix.removes.length && !fix.adds.length)) return;
+  if (!fix || (!fix.removes.length && !fix.adds.length && !fix.retime.length)) return;
   S.shifts[key] = AutoShift.applyWishFix(S.shifts[key], fix, dayStatusOf(key) === 'lunch');
   if (!S.editedDays) S.editedDays = [];
   if (S.editedDays.indexOf(key) < 0) S.editedDays.push(key);
@@ -7303,7 +7309,7 @@ function autoShiftMake(redo) {
   if (!dates.length) { out.innerHTML = '<p class="muted">この月には、明日以降の日がありません。</p>'; return; }
   out.innerHTML = '<p class="muted">作っています…</p>';
   var shop = currentShop;
-  var make = function (busy) {
+  var make = function (busy, mClosed) {
     if (shop !== currentShop) return;   // 作っている間に店を切り替えた
     // 作り直すときは、対象の日を「まだ手を入れていない日」として扱う（過去の日の傾向の読み取りには使わない日なので影響しない）
     var ed = redo ? (S.editedDays || []).filter(function (k) { return dates.indexOf(k) < 0; }) : S.editedDays;
@@ -7312,7 +7318,7 @@ function autoShiftMake(redo) {
     else {
       // 忙しい日の見分けに使う：イベント（登録してあるもの＋自分で足したもの）と、昨年の売上の実績
       var evs = ACAL_EVENTS.slice(); Object.keys(ACAL.events || {}).forEach(function (id) { if (ACAL.events[id]) evs.push(ACAL.events[id]); });
-      _asResult = AutoShift.build({ data: data, dates: dates, today: today, wishes: S.wishes, busy: busy, events: evs, sales: ACAL.sales.honten || null });
+      _asResult = AutoShift.build({ data: data, dates: dates, today: today, wishes: S.wishes, busy: busy, events: evs, sales: ACAL.sales.honten || null, marcoClosed: mClosed || {} });
     }
     _asResult.ym = yr + '-' + (mo + 1); _asResult.shop = shop; _asResult.redo = !!redo;
     // 作った時点のその日のシフト（入れるまでに別の端末で手直しされた日は上書きしないため）
@@ -7326,8 +7332,12 @@ function autoShiftMake(redo) {
                db.ref('marco/fixed').once('value'), db.ref('marco/editedDays').once('value'), db.ref('marco/dayStatus').once('value')]).then(function (r) {
     var mv = r[0].val() || {}, mfx = r[1].val() || [], med = r[2].val() || [], mst = r[3].val() || {}, busy = {};
     med = Array.isArray(med) ? med : Object.keys(med).map(function (i) { return med[i]; });
-    dates.forEach(function (k) { busy[k] = AutoShift.marcoDayPeople(mv[k] || {}, mfx, med.indexOf(k) >= 0, mst[k] || 'lunch'); });
-    make(busy);
+    var mClosed = {};
+    dates.forEach(function (k) {
+      busy[k] = AutoShift.marcoDayPeople(mv[k] || {}, mfx, med.indexOf(k) >= 0, mst[k] || 'lunch');
+      if (mst[k] === 'closed' || (!mst[k] && AutoShift.dateOf(k).getDay() === 4)) mClosed[k] = true;   // マルコは木曜が店休日
+    });
+    make(busy, mClosed);
   }).catch(function () { make({}); });
 }
 function autoShiftRender() {
