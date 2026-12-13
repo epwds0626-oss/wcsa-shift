@@ -531,8 +531,11 @@ function calcNums(o){
   if(m&&m.l!=null&&(m.l>0||m.h>0)){N.L=m.l;N.flags.L='確定';N.H=m.h}
   else{var sh=shiftHours(o.shift);if(sh&&r.lph){N.L=sh.h*r.lph;N.H=sh.h;N.flags.L='見込み';N.staff=sh.n}else{N.L=null;N.flags.L=sh?'率なし':'シフトなし'}}
   // 食材費
-  if(m&&m.f!=null){N.F=m.f;N.flags.F=m.prov?'仮':'確定'}
+  // 【修正 R8.12.14】保存したときの売上と今の売上が違う（売上が入る前に保存された）ときは、保存した食材費を使わず原価率で計算し直す
+  var fSame=m&&m.f!=null&&m.s!=null&&s!=null&&Math.abs(m.s-s)<1;
+  if(m&&m.f!=null&&(fSame||s==null)){N.F=m.f;N.flags.F=m.prov?'仮':'確定'}
   else if(s!=null&&r.foodRate!=null){N.F=s*r.foodRate+(N.fhs*(r.fhRate||0));N.flags.F='見込み'}
+  else if(m&&m.f!=null){N.F=m.f;N.flags.F=m.prov?'仮':'確定'}
   else N.F=null;
   // 固定費
   if(m&&m.x!=null){N.X=m.x;N.flags.X=m.prov?'仮':'確定'}
