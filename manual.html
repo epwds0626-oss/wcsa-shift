@@ -69,6 +69,13 @@ body{background:var(--bg);color:var(--text);font-family:'Hiragino Sans','Yu Goth
 .tag.limit{background:var(--limit-soft);color:#0f3f6e}
 .tag .ti{font-size:12px;flex-shrink:0;margin-top:1px}
 .tag .tl-label{font-weight:800;flex-shrink:0}
+.kz-meta{font-size:11.5px;color:var(--text3);font-weight:700;margin:-2px 0 8px}
+.kz-result{background:var(--accent-soft);border-radius:8px;padding:8px 10px;font-size:13.5px;line-height:1.55;margin-bottom:8px}
+.kz-result b{display:inline-block;background:var(--accent);color:#fff;font-size:11px;border-radius:5px;padding:1px 7px;margin-right:7px}
+.kz-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0;font-size:13px;line-height:1.55}
+.kz-dl dt{color:var(--text3);font-weight:700;white-space:nowrap}
+.kz-dl dd{margin:0}
+.kz-note{margin-top:8px;font-size:12.5px;color:var(--text2)}
 .tl-empty{text-align:center;color:var(--text3);padding:30px 20px;font-size:13px}
 .man-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:13px 15px;margin-bottom:10px;box-shadow:var(--shadow)}
 .man-card .mc-h{font-size:14px;font-weight:800;color:var(--text);margin-bottom:7px;display:flex;align-items:center;gap:6px}
@@ -146,11 +153,12 @@ button.rules-img{padding:0;cursor:pointer;font-family:inherit;width:100%;text-al
         <button data-shop="marco" onclick="setShop('marco')">マルコ</button>
       </div>
       <div class="seg" id="secSeg">
+        <button data-sec="kaizen" onclick="setSec('kaizen')">&#128200; 改善の結果</button>
+        <button data-sec="rules" onclick="setSec('rules')">&#9888; ルール</button>
+        <button data-sec="newbie" onclick="setSec('newbie')">&#128304; 新人育成</button>
         <button data-sec="kitchen" class="active" onclick="setSec('kitchen')">&#127859; キッチン</button>
         <button data-sec="hall" onclick="setSec('hall')">&#128717; ホール</button>
         <button data-sec="ops" onclick="setSec('ops')">&#9881; オペレ</button>
-        <button data-sec="rules" onclick="setSec('rules')">&#9888; ルール</button>
-        <button data-sec="newbie" onclick="setSec('newbie')">&#128304; 新人育成</button>
       </div>
     </div>
   </div>
@@ -495,7 +503,7 @@ var state={shop:"enya",sec:"kitchen",admin:false,sel:null,data:{enya:{kitchen:nu
 var listeners={};
 function refPath(shop,sec){return 'manualv2/'+shop+'/'+sec;}
 function attach(shop,sec){
-  if(sec==='rules'||sec==='newbie')return; // 現場ルール・新人育成は固定ページ（Firebaseに保存しない）
+  if(sec==='rules'||sec==='newbie'||sec==='kaizen')return; // 現場ルール・新人育成・改善の結果は固定ページ（manualv2に保存しない）
   var key=shop+'/'+sec;
   if(!db){ state.data[shop][sec]=deepcopy(DEFAULTS[shop][sec]); showConn(true); if(current(shop,sec))render(); return; }
   if(listeners[key])return;
@@ -529,6 +537,7 @@ function render(){
   var v=document.getElementById('view');
   if(state.sec==='rules'){ v.innerHTML=renderRules(); return; }
   if(state.sec==='newbie'){ v.innerHTML=renderNewbie(); return; }
+  if(state.sec==='kaizen'){ v.innerHTML=renderKaizen(); loadKaizen(state.shop); return; }
   if(state.sel!==null && state.sel<curList().length){ v.innerHTML=renderDetail(curList()[state.sel]); }
   else { state.sel=null; v.innerHTML=renderList(); }
 }
@@ -653,6 +662,48 @@ function printRules(){
   w.document.open();w.document.write(html);w.document.close();
   var go=function(){try{w.focus();w.print()}catch(e){}};
   if(w.document.readyState==='complete')setTimeout(go,400);else w.onload=function(){setTimeout(go,200)};
+}
+
+
+// ===== 改善の結果【追加 R8.12.13】 =====
+// 店長日報の改善提案のうち、振り返りで「効果あり（定着）」になったものを自動で並べる。
+// データ：nippo/{enya|marco}/{YYYYMMDD}/proposals[]（title, problem, cause, idea, effect, who, status, decisionNote, result, resultAt）
+var KZ={enya:null,marco:null,loading:{}};
+function loadKaizen(shop){
+  if(KZ[shop]||KZ.loading[shop])return;
+  if(!db){KZ[shop]=[];if(current(shop,'kaizen'))render();return;}
+  KZ.loading[shop]=true;
+  db.ref('nippo/'+shop).once('value').then(function(snap){
+    var all=snap.val()||{},out=[];
+    Object.keys(all).forEach(function(k){
+      var ps=all[k]&&all[k].proposals;if(!ps)return;
+      (Array.isArray(ps)?ps:Object.values(ps)).forEach(function(p){
+        if(p&&p.title&&p.status==='効果あり（定着）')out.push({k:k,p:p});
+      });
+    });
+    out.sort(function(a,b){return (b.p.resultAt||0)-(a.p.resultAt||0)||(b.k<a.k?-1:1)});
+    KZ[shop]=out;
+  }).catch(function(){KZ[shop]=[];showConn(true);}).then(function(){KZ.loading[shop]=false;if(current(shop,'kaizen'))render();});
+}
+function kzDate(k){return (+k.slice(4,6))+'/'+(+k.slice(6,8));}
+function kzDay(ms){if(!ms)return '';var d=new Date(ms);return (d.getMonth()+1)+'/'+d.getDate();}
+function renderKaizen(){
+  var shopName=state.shop==='enya'?'本店':'マルコ';
+  var h='<div class="sec-label">'+shopName+'　改善の結果（効果あり・定着）</div>';
+  h+='<div class="note-box"><div class="nb-label">&#127881; 現場の改善で、効果が出て定着したこと</div><div class="nb-text">店長日報の改善提案で「効果あり（定着）」になったものが、ここに自動で並びます。新しく入った人も、この決まりで動きます。</div></div>';
+  var list=KZ[state.shop];
+  if(list==null){return h+'<div class="tl-empty">読み込み中…</div>';}
+  if(!list.length){return h+'<div class="tl-empty">まだありません。日報の「これまでの提案、その後どうなった？」で「効果あり（定着）」を選ぶと、ここに入ります。</div>';}
+  list.forEach(function(it){
+    var p=it.p,rows=[['何が起きたか',p.problem],['なぜ',p.cause],['どう変えたか',p.idea],['期待した効果',p.effect],['誰が・いつから',p.who]];
+    h+='<div class="man-card kz-card"><div class="mc-h">'+esc(p.title)+'</div>'+
+      '<div class="kz-meta">'+kzDate(it.k)+' の提案'+(p.resultAt?'　／　'+kzDay(p.resultAt)+' に定着':'')+'</div>'+
+      (p.result?'<div class="kz-result"><b>結果</b>'+esc(p.result)+'</div>':'')+
+      '<dl class="kz-dl">'+rows.filter(function(r){return r[1]}).map(function(r){return '<dt>'+r[0]+'</dt><dd>'+esc(r[1])+'</dd>'}).join('')+'</dl>'+
+      (p.decisionNote?'<div class="kz-note">代表：'+esc(p.decisionNote)+'</div>':'')+
+    '</div>';
+  });
+  return h;
 }
 
 // ===== 新人育成ページ（本店・マルコとも同じ画像2枚） =====
