@@ -45,6 +45,15 @@
     lastYearBusy: 1.2,
     lastYearVeryBusy: 1.4,
     veryBusyExtraSlots: [{ start: '10:30', kind: 'any' }],
+    // 人ごとの決まり【R8.12.13】
+    defaultPos: { '塙': 'フロントマネージャー' },          // いつものポジション（洗い場の枠に入るときは洗い場）
+    substitutes: { '武田': '半谷' },                        // 休みのときの代わり（武田が休みなら半谷）
+    weekdayLunchOnly: ['梅原'],                             // 基本は平日のランチだけ（土日祝・ディナーは希望がなければ入れない）
+    // マルコが休みで本店が営業する日：マルコの人を本店に入れ、本店の社員のポジションを変える
+    marcoClosedHonten: {
+      pos: { '小沼': '刺場補助', '勘田': '揚場補助' },
+      add: [{ name: '圷', start: '08:00', end: '22:00', pos: '揚場' }, { name: '仲田', start: '10:30', end: '21:30', pos: '案内フォロワー' }]
+    },
     targetRate: 28,                       // 人件費率の目標（％）。売上は本店＋FishHackで見る
     // シフトの名前と、日別人件費ページの単価（給与システムの氏名）の名前が違う人
     nameAlias: { 'タオ': 'TRAN THI THAO', 'マガル': 'SOTI MAGAR BISHNU', '佳澄': '清水 佳澄' }
@@ -200,6 +209,46 @@
     return sh;
   }
 
+  // ---- 希望のメモの時間を読む【R8.12.13】 ----
+  // 「11時〜」「11:00〜」「10時半から」「〜15時」「17時まで」「11-15」などから開始・終了を取り出す。なければ null
+  function hhmm(t) {
+    var m = String(t).match(/(\d{1,2})\s*(?:[:：]\s*(\d{2})|時\s*(半|(\d{1,2})\s*分?)?)?/);
+    if (!m) return null;
+    var h = +m[1], mi = m[2] ? +m[2] : m[3] === '半' ? 30 : m[4] ? +m[4] : 0;
+    if (h > 29 || mi > 59) return null;
+    return pad(h) + ':' + pad(mi);
+  }
+  function parseWishTime(note) {
+    if (!note) return null;
+    var n = String(note).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+    if (!/\d/.test(n)) return null;
+    var parts = n.split(/〜|～|~|から|－|-|ー|―/), st = null, en = null;
+    if (parts.length >= 2) { st = parts[0].trim() ? hhmm(parts[0]) : null; en = parts[1].trim() ? hhmm(parts[1]) : null; }
+    else if (/まで/.test(n)) en = hhmm(n);
+    else st = hhmm(n);
+    return st || en ? { start: st, end: en } : null;
+  }
+  // マルコが休みで本店が営業する日の決まり（日を開いたときの直しに使う）
+  function marcoClosedRule(day, lunchOnly, rules) {
+    rules = rules || AUTO_RULES;
+    var R = rules.marcoClosedHonten || { pos: {}, add: [] }, out = { before: [], lunch: [], dinner: [] }, changes = [], adds = [];
+    ['before', 'lunch', 'dinner'].forEach(function (se) {
+      arr(day && day[se]).forEach(function (e) {
+        var r = { name: e.name, start: e.start, end: e.end, pos: e.pos || '' };
+        if (R.pos[e.name] && r.pos !== R.pos[e.name]) { changes.push({ name: e.name, sess: se, from: r.pos, to: R.pos[e.name] }); r.pos = R.pos[e.name]; }
+        out[se].push(r);
+      });
+    });
+    var present = {}; peopleOfDay(out).forEach(function (e) { present[e.name] = 1; });
+    var addP = R.add.filter(function (a) { return !present[a.name]; }).map(function (a) {
+      var end = lunchOnly && toMin(a.end) > 16 * 60 ? rules.lunchOnlyEnd : a.end;
+      adds.push({ name: a.name, start: a.start, end: end, pos: a.pos }); return { name: a.name, start: a.start, end: end, pos: a.pos };
+    });
+    var more = toSessions(addP, lunchOnly);
+    ['before', 'lunch', 'dinner'].forEach(function (se) { out[se] = out[se].concat(more[se]); });
+    return { day: out, changes: changes, adds: adds };
+  }
+
   // ---- 忙しい日を見分ける ----
   // events: [{s:'YYYY-MM-DD', e:'YYYY-MM-DD', t:'名前', area:'大洗'|'全国', lv:1〜3}]
   // 戻り値：忙しくなければ null、忙しければ理由の文
@@ -252,6 +301,9 @@
     var edited = {}; arr(data.editedDays).forEach(function (k) { edited[k] = 1; });
     var wishBy = {};
     arr(opt.wishes).forEach(function (w) { (wishBy[w.date] || (wishBy[w.date] = {}))[w.name] = wishBy[w.date][w.name] && wishBy[w.date][w.name] === 'off' ? 'off' : w.type; });
+    // 希望のメモの時間（11時〜 など）。出勤の希望の人は、この時間を優先する
+    var wishTimeBy = {};
+    arr(opt.wishes).forEach(function (w) { if (w && w.type !== 'off') { var t = parseWishTime(w.note); if (t) (wishTimeBy[w.date] || (wishTimeBy[w.date] = {}))[w.name] = t; } });
     var weekCnt = {}, days = [], skipped = [];
     // すでにシフトにある日（手を入れた日）の出勤も週の日数に数える
     Object.keys(data.shifts || {}).forEach(function (k) {
@@ -279,8 +331,13 @@
       var bi = busyInfo(d, opt.events, rules, opt.sales, opt.today), busy_ = bi.level ? bi.why : null;
       // 忙しい日は土曜の顔ぶれ（いつもの人・時間・ポジション）で組む
       var T = (busy_ && K.tmpl[6]) || K.tmpl[dw] || (weekend ? K.tmpl[0] || K.tmpl[6] : K.tmpl[5] || K.tmpl[1] || K.tmpl[2]), wish = wishBy[k] || {}, busy = (opt.busy && opt.busy[k]) || {};
-      var out = [], used = {}, warn = [];
-      var add = function (p) { used[p.name] = 1; out.push(p); if (!p.fixed) inc(weekCnt, p.name + '|' + wk); };
+      var out = [], used = {}, warn = [], wtime = wishTimeBy[k] || {};
+      var add = function (p) {
+        // 希望のメモの時間を優先する
+        var wt = !p.fixed && wtime[p.name];
+        if (wt) { if (wt.start) p.start = wt.start; if (wt.end) p.end = wt.end; p.why = (p.why ? p.why + '・' : '') + '希望の時間（' + (wt.start || '') + '〜' + (wt.end || '') + '）'; }
+        used[p.name] = 1; out.push(p); if (!p.fixed) inc(weekCnt, p.name + '|' + wk);
+      };
 
       // 1) 固定の社員はそのまま（決まった休みと休み希望だけ外す）
       arr(data.fixed).forEach(function (f) {
@@ -290,6 +347,17 @@
         add({ name: f.name, start: f.start, end: f.end, fixed: true, fixedDinner: dinOk, posB: f.posBefore || f.pos || '', posL: f.posLunch || f.pos || '', posD: f.posDinner || f.pos || '', why: '固定' });
       });
 
+      // マルコが休みで本店が営業する日：圷・仲田を本店に入れ、小沼・勘田のポジションを変える
+      if (opt.marcoClosed && opt.marcoClosed[k] && rules.marcoClosedHonten) {
+        var MC = rules.marcoClosedHonten;
+        out.forEach(function (p) { if (p.fixed && MC.pos[p.name]) { p.posB = p.posL = p.posD = MC.pos[p.name]; p.why = 'マルコ休業日のポジション'; } });
+        MC.add.forEach(function (a) {
+          if (used[a.name]) return;
+          if (wish[a.name] === 'off') { warn.push(a.name + 'さんはマルコ休業日ですが休み希望です'); used[a.name] = 1; return; }
+          var end = lunchOnly && toMin(a.end) > 16 * 60 ? rules.lunchOnlyEnd : a.end;
+          add({ name: a.name, start: a.start, end: end, pos: a.pos, why: 'マルコ休業日なので本店へ' });
+        });
+      }
       if (!T) { warn.push('この曜日の過去のシフトがないため、固定の社員だけ入れました'); }
       var defs = busy_ ? rules.weekendSlots.concat(rules.busyExtraSlots || [], bi.level >= 2 ? rules.veryBusyExtraSlots || [] : []) : weekend ? rules.weekendSlots : rules.weekdaySlots;
       var md = (d.getMonth() + 1) * 100 + d.getDate();
@@ -312,17 +380,20 @@
         if (w === 'off') return false;
         if (w === 'lunch' && slot.dinner) return false;
         if (w === 'dinner' && !slot.dinner && toMin(slot.end) <= 17 * 60) return false;
+        if ((rules.weekdayLunchOnly || []).indexOf(n) >= 0 && !w && (weekend || slot.dinner)) return false;   // 梅原は平日のランチだけ
         if (busy[n] && toMin(busy[n][0]) < toMin(slot.end) && toMin(slot.start) < toMin(busy[n][1])) return false;
         if ((weekCnt[n + '|' + wk] || 0) >= (K.cap[n] || 0) + (over ? 1 : 0)) return false;
         return true;
       }
       function fill(slot) {
-        var cands = Object.keys(K.person).filter(function (n) { return canWork(n, slot); }), over = false;
+        var sub = slot.holder && rules.substitutes && rules.substitutes[slot.holder];   // 決まった代わりの人は上限日数を1日こえてよい
+        var cands = Object.keys(K.person).filter(function (n) { return canWork(n, slot, n === sub); }), over = false;
         // 上限日数の人しかいないときは、昼の決まった枠に限り1日多く入ってもらう（注意を出す）
         if (!cands.length && !slot.optional) { cands = Object.keys(K.person).filter(function (n) { return canWork(n, slot, true); }); over = cands.length > 0; }
         var score = function (n) {
           var G = K.person[n], P = T.ppl[n] || null, s = 0;
           if (n === slot.holder) s += 1000;
+          if (n === sub) s += 900;
           if (wish[n] && wish[n] !== 'off') s += 500;
           s += ((G.pos[slot.pos] || 0)) * 3;
           s += P ? (slot.dinner ? P.din : P.day) * 2 : 0;
@@ -336,15 +407,18 @@
         var end = slot.end;
         if (lunchOnly && toMin(end) > 16 * 60) end = rules.lunchOnlyEnd;
         if (wish[n] === 'lunch' && toMin(end) > 16 * 60) end = rules.lunchOnlyEnd;
+        if ((rules.weekdayLunchOnly || []).indexOf(n) >= 0 && wish[n] !== 'all' && wish[n] !== 'dinner' && toMin(end) > 16 * 60) end = rules.lunchOnlyEnd;
         if (wish[n] === 'all' && !lunchOnly && toMin(end) < toMin(rules.defaultAll[1])) end = rules.defaultAll[1];   // 通しの希望は夜まで
         var why;
         if (n === slot.holder) why = 'いつもの人（この曜日' + slot.of + '回中' + slot.freq + '回）';
         else if (wish[n] && wish[n] !== 'off') why = '希望あり';
         else if (slot.dinner && !slot.holder) why = 'ディナーの人数合わせ';
+        else if (n === sub) why = slot.holder + 'さんの代わり（決まった代わり）';
         else why = (slot.holder ? slot.holder + 'さんの代わり' : 'この枠') + '（' + (slot.pos || 'この仕事') + 'の経験' + (K.person[n].pos[slot.pos] || 0) + '回）';
         if (slot.holder && n !== slot.holder && wish[slot.holder] === 'off') why += '・' + slot.holder + 'さんは休み希望';
         if (over) { why += '・今週はいつもより1日多い'; warn.push(n + 'さんは今週いつもより1日多い出勤になります'); }
-        add({ name: n, start: slot.start, end: end, pos: slot.pos, why: why });
+        var pos = (slot.pos !== '洗い場' && rules.defaultPos && rules.defaultPos[n]) || slot.pos;   // 塙はいつもフロントマネージャー
+        add({ name: n, start: slot.start, end: end, pos: pos, why: why });
       }
       slots.forEach(fill);
 
@@ -359,7 +433,7 @@
         } else if (w === 'lunch' || lunchOnly) {
           t = [topKey(G.start) || rules.defaultLunch[0], topKey(G.end, function (x) { return toMin(x) > 16 * 60; }) || rules.defaultLunch[1]];
         } else t = [topKey(G.start) || rules.defaultAll[0], rules.defaultAll[1]];
-        var pos = topKey(G.pos) || '';
+        var pos = (rules.defaultPos && rules.defaultPos[n]) || topKey(G.pos) || '';
         add({ name: n, start: t[0], end: t[1], pos: pos, why: '希望（' + ({ lunch: 'ランチ', dinner: 'ディナー', all: '通し', work: '出勤' }[w] || w) + '）で追加' });
       });
 
@@ -569,7 +643,7 @@
   // 戻り値 {removes:[名前], adds:[{name,start,end,pos,type}], notes:[文]}
   function wishCheck(day, wish, opt) {
     opt = opt || {};
-    var present = {}, res = { removes: [], adds: [], notes: [] };
+    var present = {}, res = { removes: [], adds: [], notes: [], retime: [] };
     ['before', 'lunch', 'dinner'].forEach(function (se) { arr(day && day[se]).forEach(function (e) { (present[e.name] = present[e.name] || {})[se] = e; }); });
     Object.keys(wish || {}).forEach(function (n) {
       var w = wish[n], p = present[n];
@@ -577,17 +651,31 @@
       if (opt.staff && opt.staff.indexOf(n) < 0) return;
       if (w === 'dinner' && opt.lunchOnly) { res.notes.push(n + 'さんはディナー希望ですが、この日はランチのみです'); return; }
       var need = w === 'dinner' ? 'dinner' : w === 'lunch' ? 'lunch' : null;   // 通し・出勤はどこかに入っていればよい
+      var wt = opt.notes && parseWishTime(opt.notes[n]);
+      if (p && wt) {   // 入っているが、希望のメモの時間と違う
+        var cur = p.before || p.lunch || p.dinner;
+        if ((wt.start && cur.start !== wt.start) || (wt.end && cur.end !== wt.end)) { res.retime.push({ name: n, start: wt.start || cur.start, end: wt.end || cur.end, from: cur.start + '〜' + cur.end }); return; }
+      }
       if (p && (!need || p[need] || (need === 'lunch' && p.before))) return;
       if (p) { res.notes.push(n + 'さんは' + (w === 'dinner' ? 'ディナー' : 'ランチ') + '希望ですが、ほかの時間帯に入っています'); return; }
       var t = (opt.usualTime || function (x, k) { return k === 'dinner' ? ['17:30', '21:30'] : k === 'lunch' ? ['10:30', '15:00'] : ['10:30', '21:30']; })(n, opt.lunchOnly && w !== 'dinner' ? 'lunch' : w === 'dinner' ? 'dinner' : w === 'lunch' ? 'lunch' : 'all');
-      res.adds.push({ name: n, start: t[0], end: t[1], pos: (opt.usualPos && opt.usualPos(n, w === 'dinner' ? 'dinner' : 'lunch')) || '', type: w });
+      if (wt) { if (wt.start) t = [wt.start, t[1]]; if (wt.end) t = [t[0], wt.end]; }
+      res.adds.push({ name: n, start: t[0], end: t[1], pos: (opt.defaultPos && opt.defaultPos[n]) || (opt.usualPos && opt.usualPos(n, w === 'dinner' ? 'dinner' : 'lunch')) || '', type: w });
     });
     return res;
   }
   function applyWishFix(day, fix, lunchOnly) {
     var out = { before: [], lunch: [], dinner: [] };
-    ['before', 'lunch', 'dinner'].forEach(function (se) { arr(day && day[se]).forEach(function (e) { if (fix.removes.indexOf(e.name) < 0) out[se].push({ name: e.name, start: e.start, end: e.end, pos: e.pos || '' }); }); });
-    var add = toSessions(fix.adds, lunchOnly);
+    var rt = {}; (fix.retime || []).forEach(function (r) { rt[r.name] = r; });
+    var keep = [];   // 時間を直す人（今のポジションは引き継ぐ）
+    ['before', 'lunch', 'dinner'].forEach(function (se) {
+      arr(day && day[se]).forEach(function (e) {
+        if (rt[e.name]) { if (keep.indexOf(e.name) < 0) { keep.push(e.name); rt[e.name].pos = e.pos || ''; } return; }
+        if (fix.removes.indexOf(e.name) < 0) out[se].push({ name: e.name, start: e.start, end: e.end, pos: e.pos || '' });
+      });
+    });
+    // 時間を直す人は、新しい時間で時間帯（営業前・ランチ・ディナー）に入れ直す
+    var add = toSessions(fix.adds.concat(keep.map(function (n) { return { name: n, start: rt[n].start, end: rt[n].end, pos: rt[n].pos }; })), lunchOnly);
     ['before', 'lunch', 'dinner'].forEach(function (se) { out[se] = out[se].concat(add[se]); });
     return out;
   }
@@ -684,7 +772,7 @@
     return { honten: Math.round(h), fh: Math.round(f), total: Math.round(h + f), how: how };
   }
 
-  var api = { busyInfo: busyInfo, hallRule: hallRule, usualTimeFn: usualTimeFn, wishCheck: wishCheck, applyWishFix: applyWishFix, HELP_POS: HELP_POS, usualPosFn: usualPosFn, adjustForMarco: adjustForMarco, marcoDayPeople: marcoDayPeople, AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
+  var api = { parseWishTime: parseWishTime, marcoClosedRule: marcoClosedRule, busyInfo: busyInfo, hallRule: hallRule, usualTimeFn: usualTimeFn, wishCheck: wishCheck, applyWishFix: applyWishFix, HELP_POS: HELP_POS, usualPosFn: usualPosFn, adjustForMarco: adjustForMarco, marcoDayPeople: marcoDayPeople, AUTO_RULES: AUTO_RULES, MARCO_RULES: MARCO_RULES, buildMarco: buildMarco, learn: learn, build: build, dayLabor: dayLabor, forecastSales: forecastSales, salesGrowth: salesGrowth, workOf: workOf, staffOf: staffOf, toSessions: toSessions, isHoliday: isHoliday, peopleOfDay: peopleOfDay, keyOf: keyOf, dateOf: dateOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AutoShift = api;
 })(typeof window !== 'undefined' ? window : this);
