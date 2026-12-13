@@ -1666,8 +1666,8 @@ function publishNippoMetrics(res,shown,inProg){
     const sb=salesOf(d,"本店"), sm=salesOf(d,"マルコ"), sf=fhSales(d), ym=d.slice(0,7);
     const FS=PC.foodSplit?PC.foodSplit(sb||0,sm||0,sf,ym):null, X=PC.fxDay(d), xm=X==null?null:Math.min(mxDay(ym),X);
     const prov=!!((PC.provFood&&PC.provFood(ym))||fixedProv(ym));
-    if(R.本店.cost||sb!=null||sf)body["honten/"+k8(d)]={s:r0(sb),fhs:r0(sf),l:r0(R.本店.cost),h:+R.本店.h.toFixed(2),f:FS?r0(FS.h+FS.f):null,x:X==null?null:r0(X-xm),prov,closed:closedSet("本店").has(d),g:shiftGap(d,"本店")};
-    if(R.マルコ.cost||sm!=null)body["marco/"+k8(d)]={s:r0(sm),l:r0(R.マルコ.cost),h:+R.マルコ.h.toFixed(2),f:FS?r0(FS.m):null,x:xm==null?null:r0(xm),prov,closed:closedSet("マルコ").has(d),g:shiftGap(d,"マルコ")};
+    if(R.本店.cost||sb!=null||sf)body["honten/"+k8(d)]={s:r0(sb),fhs:r0(sf),l:r0(R.本店.cost),h:+R.本店.h.toFixed(2),f:FS&&(sb!=null||sf)?r0(FS.h+FS.f):null,x:X==null?null:r0(X-xm),prov,closed:closedSet("本店").has(d),g:shiftGap(d,"本店")};
+    if(R.マルコ.cost||sm!=null)body["marco/"+k8(d)]={s:r0(sm),l:r0(R.マルコ.cost),h:+R.マルコ.h.toFixed(2),f:FS&&sm!=null?r0(FS.m):null,x:xm==null?null:r0(xm),prov,closed:closedSet("マルコ").has(d),g:shiftGap(d,"マルコ")};
   });
   // 見込み計算用の率（今日・未来の日に使う）
   const use=shown.filter(d=>!(inProg&&d===today)).slice(-28);
