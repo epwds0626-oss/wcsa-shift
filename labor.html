@@ -1519,9 +1519,68 @@ function trendTipL(r){
 //   nippo_metrics/rates/{honten|marco}      = { foodRate, fhRate, lph:人件費÷実働時間(直近28日), fixedDay:{YYYYMM:1日あたり固定費}, tax, at }
 // 固定費の店別：マルコ＝設定の「マルコ固定費（家賃込み）」の日割り、本店＝全社の固定費からマルコ分を引いた残り（FishHack・共通費・賞与を含む）
 // FishHackの売上・原価は本店に含める（FishHackの作業は本店の人件費に入っているため）
+// ===== シフトの定時と実際の勤務時間の差（店長日報用）【追加 R8.12.13】 =====
+// シフト（wcsa/shifts・marco/shifts）の予定と、打刻の実働を人ごとに比べ、差を分と金額で nippo_metrics の g に入れる。
+//   g = { list:[{n:名前, ps:予定入り, pe:予定上がり, ai:出勤, ao:退勤, pm:予定の実働(分), am:実際の実働(分), d:差(分), y:差額(円), t:'月'=月給, np:シフトなし, nopunch:打刻なし}], dm:差の合計(分), dy:差額の合計(円) }
+// 金額：時給の人は 時給×差の時間（残業になった分は25%増し）。月給の人は その月の目標総支給÷173時間 で換算。社会保険料・交通費は含めない。
+const SHIFTS={本店:{},マルコ:{}}, SHIFT_KEY={本店:"wcsa",マルコ:"marco"};
+let shiftSig="";
+async function loadShiftsFor(ds){
+  if(!ds||!ds.length)return;
+  const a=ds[0].replace(/\//g,"-"), b=ds[ds.length-1].replace(/\//g,"-"), sig=a+"_"+b;
+  if(shiftSig===sig)return; shiftSig=sig;
+  const tk=await payrollToken();
+  for(const st of ["本店","マルコ"]){
+    try{
+      const q=`${PAYROLL_DB}/${SHIFT_KEY[st]}/shifts.json?orderBy=${encodeURIComponent('"$key"')}&startAt=${encodeURIComponent('"'+a+'"')}&endAt=${encodeURIComponent('"'+b+'"')}`+(tk?`&auth=${encodeURIComponent(tk)}`:"");
+      const r=await fetch(q); if(!r.ok)continue;
+      const d=(await r.json())||{};
+      ds.forEach(x=>{SHIFTS[st][x]=d[x.replace(/\//g,"-")]||null});
+    }catch(e){console.warn("シフトの読み込みに失敗",e)}
+  }
+  nippoPubSig=""; try{renderDaily()}catch(e){console.error(e)}
+}
+const tmin=t=>{const p=String(t).split(":");return (+p[0])*60+(+p[1]||0)};
+const hhmm=m=>`${Math.floor(m/60)%24}:${String(m%60).padStart(2,"0")}`;
+function shiftPlan(sh){
+  const by={}; if(!sh)return by;
+  ["before","lunch","dinner"].forEach(k=>(sh[k]||[]).forEach(p=>{
+    if(!p||!p.name||!p.start||!p.end)return;
+    let a=tmin(p.start),b=tmin(p.end); if(b<=a)b+=1440;
+    const x=by[p.name]; if(!x)by[p.name]={a,b}; else{x.a=Math.min(x.a,a);x.b=Math.max(x.b,b)}}));
+  Object.values(by).forEach(x=>{const m=x.b-x.a;x.pm=m-(m>480?60:m>360?45:0)});   // 休憩：6時間超45分・8時間超1時間（日報の見込みと同じ）
+  return by;
+}
+// 打刻の氏名（フルネーム）とシフトの名前（名字など）を合わせる。1人に決まらないときは合わせない
+function matchShiftName(full,names){
+  const c=String(full).replace(/[\s　]/g,"");
+  const a=names.filter(n=>c.startsWith(n)); if(a.length===1)return a[0];
+  const b=names.filter(n=>c.includes(n)); return b.length===1?b[0]:null;
+}
+function shiftGap(d,store){
+  const sh=SHIFTS[store][d]; if(sh===undefined)return null;
+  const plan=shiftPlan(sh), names=Object.keys(plan), list=[], used=new Set();
+  rows.filter(r=>r.date===d&&r.store===store&&!r.miss&&r.work>0).forEach(r=>{
+    const sn=matchShiftName(r.name,names); if(sn)used.add(sn);
+    const p=sn?plan[sn]:null, am=Math.round(r.work*60), pm=p?p.pm:0, dm=am-pm;
+    const st=cfg.staff[r.name]||{}; let per=null;
+    if(st.include!==false){
+      if(st.type==="月給"){const amt=periodTG[r.name]!=null?periodTG[r.name]:num(st.rate);per=amt>0?amt/173:null}
+      else per=num(st.rate)||null;
+    }
+    let y=per!=null?per*dm/60:null;
+    if(y!=null&&st.type!=="月給"&&dm>0&&r.ot>0)y+=per*0.25*Math.min(dm/60,r.ot);
+    list.push({n:sn||r.name.split(/[\s　]/)[0],ps:p?hhmm(p.a):"",pe:p?hhmm(p.b):"",ai:r.in||"",ao:r.out||"",pm,am,d:dm,y:y==null?null:Math.round(y),t:st.type==="月給"?"月":"",np:!p});
+  });
+  names.filter(n=>!used.has(n)).forEach(n=>{const p=plan[n];list.push({n,ps:hhmm(p.a),pe:hhmm(p.b),pm:p.pm,nopunch:true})});
+  if(!list.length)return null;
+  list.sort((x,y)=>(x.ps?tmin(x.ps):9999)-(y.ps?tmin(y.ps):9999));
+  return {list,dm:list.reduce((t,x)=>t+(x.d||0),0),dy:list.reduce((t,x)=>t+(x.y||0),0)};
+}
 let nippoPubSig="";
 function publishNippoMetrics(res,shown,inProg){
   const PC=window.PCTX; if(!PC||!shown||!shown.length)return;
+  if(shown.some(d=>SHIFTS.本店[d]===undefined))loadShiftsFor(shown);   // シフトを読み終えたら、もう一度ここが呼ばれる
   const net=(cfg.tax||"税抜")==="税抜", today=dstr(new Date());
   const dim=ym=>{const[y,m]=ym.split("/").map(Number);return new Date(y,m,0).getDate()};
   const mxDay=ym=>ym>=MARCO_FROM?num(cfg.marcoFixed!=null?cfg.marcoFixed:288000)/(net?1.1:1)/dim(ym):0;
@@ -1533,8 +1592,8 @@ function publishNippoMetrics(res,shown,inProg){
     const sb=salesOf(d,"本店"), sm=salesOf(d,"マルコ"), sf=fhSales(d), ym=d.slice(0,7);
     const FS=PC.foodSplit?PC.foodSplit(sb||0,sm||0,sf,ym):null, X=PC.fxDay(d), xm=X==null?null:Math.min(mxDay(ym),X);
     const prov=!!((PC.provFood&&PC.provFood(ym))||fixedProv(ym));
-    if(R.本店.cost||sb!=null||sf)body["honten/"+k8(d)]={s:r0(sb),fhs:r0(sf),l:r0(R.本店.cost),h:+R.本店.h.toFixed(2),f:FS?r0(FS.h+FS.f):null,x:X==null?null:r0(X-xm),prov,closed:closedSet("本店").has(d)};
-    if(R.マルコ.cost||sm!=null)body["marco/"+k8(d)]={s:r0(sm),l:r0(R.マルコ.cost),h:+R.マルコ.h.toFixed(2),f:FS?r0(FS.m):null,x:xm==null?null:r0(xm),prov,closed:closedSet("マルコ").has(d)};
+    if(R.本店.cost||sb!=null||sf)body["honten/"+k8(d)]={s:r0(sb),fhs:r0(sf),l:r0(R.本店.cost),h:+R.本店.h.toFixed(2),f:FS?r0(FS.h+FS.f):null,x:X==null?null:r0(X-xm),prov,closed:closedSet("本店").has(d),g:shiftGap(d,"本店")};
+    if(R.マルコ.cost||sm!=null)body["marco/"+k8(d)]={s:r0(sm),l:r0(R.マルコ.cost),h:+R.マルコ.h.toFixed(2),f:FS?r0(FS.m):null,x:xm==null?null:r0(xm),prov,closed:closedSet("マルコ").has(d),g:shiftGap(d,"マルコ")};
   });
   // 見込み計算用の率（今日・未来の日に使う）
   const use=shown.filter(d=>!(inProg&&d===today)).slice(-28);
