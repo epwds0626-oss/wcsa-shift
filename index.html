@@ -996,7 +996,7 @@ nav{display:flex;gap:2px}
   <div class="acard" id="autoShiftCard" style="margin-bottom:18px">
     <div class="acard-title">🤖 シフトのたたき台を自動で作る</div>
     <div class="muted" id="asDescMarco" style="font-size:12px;line-height:1.7;margin-bottom:10px;display:none">マルコは曜日ごとに決まった人で作ります。固定は圷（8時入り）。仲田は水・土・日・月の10時入り、タオ（本店から出向）は火・金の10時入り、ラザは土・日・月・水の9時入りです。終わりの時刻とポジションは、過去12週でその人がいちばん多かったものにします。休みの希望が出ている人は外して注意を出し、出勤の希望は入れます。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」は、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
-    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。希望のメモに時間（例：11時〜）があればその時間にします。塙はフロントマネージャー、武田が休みなら半谷が洗い場、梅原は平日のランチだけです。マルコが休みの日は、圷（揚場）と仲田（10:30〜21:30・案内フォロワー）を本店に入れ、小沼は刺場補助・勘田は揚場補助にします。ホールのポジションは、その時間帯の人数に合わせてフロントマネージャー→デシャップ→ドリンカー→案内フォロワー→フードランナー→バスボーイの順に、できる人を当てます（忙しい日は各1人ずつ。フロントマネージャー・案内フォロワーは1人まで）。忙しい日（三連休以上の初日・中日、GW・お盆・年末年始、大洗の「影響大」のイベント、昨年の同じ日の売上がその頃の土曜の1.2倍以上の日）は、土曜の顔ぶれで昼を1人増やし、ディナーを忙しい土曜の人数にします。昨年が土曜の1.4倍以上の日は、昼とディナーをさらに1人ずつ増やします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」を押すと、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
+    <div class="muted" id="asDescHonten" style="font-size:12px;line-height:1.7;margin-bottom:10px">過去12週のシフトから、曜日ごとの「いつもの人・時間・ポジション」を読み取って作ります。固定の社員はそのまま入れ、勘田は水曜休みにします。平日の昼は10時・10時30分・洗い場11時に1人ずつ、土日祝の昼は10時1人・10時30分2人・11時1人です。ディナーは曜日ごとの過去の人数に合わせ、日曜・祝日は少なめにします。希望のメモに時間（例：11時〜）があればその時間にします。塙はフロントマネージャー（塙と寺山がそろえば寺山は案内フォロワー、塙がいなくて寺山と仲田がそろえば寺山がフロントマネージャー）、武田が休みなら半谷が洗い場、梅原は平日のランチだけです。澤・佐々木・山崎は学生なので、フードランナー・バスボーイ・ドリンカーだけです。マルコが休みの日は、圷（揚場）と仲田（10:30〜21:30・案内フォロワー）を本店に入れ、小沼は刺場補助・勘田は揚場補助にします。ホールのポジションは、その時間帯の人数に合わせてフロントマネージャー→デシャップ→ドリンカー→案内フォロワー→フードランナー→バスボーイの順に、できる人を当てます（忙しい日は各1人ずつ。フロントマネージャー・案内フォロワーは1人まで）。忙しい日（三連休以上の初日・中日、GW・お盆・年末年始、大洗の「影響大」のイベント、昨年の同じ日の売上がその頃の土曜の1.2倍以上の日）は、土曜の顔ぶれで昼を1人増やし、ディナーを忙しい土曜の人数にします。昨年が土曜の1.4倍以上の日は、昼とディナーをさらに1人ずつ増やします。休みの希望は必ず守り、出勤の希望は入れます。マルコに入っている人は同じ時間に入れません。<br>作るのは、カレンダーで表示している月の「明日以降・まだ手を入れていない日」だけです。「丸ごと作り直す」を押すと、明日以降のすでに作ってある日も作り直します。木曜と休業日は作りません。中身を確認してから「シフトに入れる」を押したときだけ保存します。</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn btn-y" id="asMakeBtn" onclick="autoShiftMake()">たたき台を作る</button>
       <button class="btn btn-s" id="asRedoBtn" onclick="autoShiftMake(true)">🔁 丸ごと作り直す</button>
@@ -7127,7 +7127,7 @@ function honAdjustDay(key, marco, t, marcoClosed) {
   // 【R8.12.13】ホールのポジションを人数とできることから決める（忙しい日は6つのポジションに1人ずつ）
   var R = AutoShift.AUTO_RULES, bz = AutoShift.busyInfo(AutoShift.dateOf(key), honEvents(), R, ACAL.sales.honten || null).level > 0;
   var lock = {}; if (marcoClosed) (R.marcoClosedHonten.add || []).forEach(function (a) { lock[a.name] = a.pos; });   // マルコ休業日の圷・仲田のポジションは固定
-  var h = AutoShift.hallAssign(day, key, { busy: bz, usualPos: up, defaultPos: R.defaultPos, skills: R.hallSkills, lunchOnly: lo, lock: lock });
+  var h = AutoShift.hallAssign(day, key, { busy: bz, usualPos: up, defaultPos: R.defaultPos, skills: R.hallSkills, pairs: R.hallPairs, lunchOnly: lo, lock: lock });
   return { day: h.day, changes: ch.concat(h.changes), adds: adds, notes: h.notes, busy: bz };
 }
 function honMarcoAdjust(key, marco, marcoClosed) {
