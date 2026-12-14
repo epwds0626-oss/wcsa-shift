@@ -53,8 +53,13 @@
     hallSkills: {
       all: ['塙', '寺山', 'タオ', '仲田', '梅原'],
       limited: { '石井': ['洗い場', 'フードランナー', 'ドリンカー'], '半谷': ['洗い場', 'フードランナー', 'ドリンカー'] },   // デシャップはほかにいなければ
-      student: { '山﨑': ['フードランナー', 'バスボーイ', 'ドリンカー'], '山崎': ['フードランナー', 'バスボーイ', 'ドリンカー'], '佐々木': ['フードランナー', 'バスボーイ', 'ドリンカー'] }
-    },                             // 基本は平日のランチだけ（土日祝・ディナーは希望がなければ入れない）
+      student: { '山﨑': ['フードランナー', 'バスボーイ', 'ドリンカー'], '山崎': ['フードランナー', 'バスボーイ', 'ドリンカー'], '佐々木': ['フードランナー', 'バスボーイ', 'ドリンカー'], '澤': ['フードランナー', 'バスボーイ', 'ドリンカー'] }
+    },
+    // 組み合わせの決まり【R8.12.14】（その時間帯にそろったとき。上から順に見る）
+    hallPairs: [
+      { when: ['塙', '寺山'], set: { '塙': 'フロントマネージャー', '寺山': '案内フォロワー' } },
+      { when: ['寺山', '仲田'], unless: ['塙'], set: { '寺山': 'フロントマネージャー' } }
+    ],                             // 基本は平日のランチだけ（土日祝・ディナーは希望がなければ入れない）
     // マルコが休みで本店が営業する日：マルコの人を本店に入れ、本店の社員のポジションを変える
     marcoClosedHonten: {
       pos: { '小沼': '刺場補助', '勘田': '揚場補助' },
@@ -476,7 +481,7 @@
       });
       // 平日ホールの決まり：フロントマネージャーがいるときは、もう一人のホールをデシャップに
       var lock = {}; if (opt.marcoClosed && opt.marcoClosed[k] && rules.marcoClosedHonten) rules.marcoClosedHonten.add.forEach(function (a) { lock[a.name] = a.pos; });
-      var hr = hallAssign(adj.day, k, { busy: !!busy_, usualPos: usualPos, defaultPos: rules.defaultPos, skills: rules.hallSkills, lunchOnly: lunchOnly, lock: lock });
+      var hr = hallAssign(adj.day, k, { busy: !!busy_, usualPos: usualPos, defaultPos: rules.defaultPos, skills: rules.hallSkills, pairs: rules.hallPairs, lunchOnly: lunchOnly, lock: lock });
       hr.notes.forEach(function (x) { warn.push(x); });
       hr.changes.forEach(function (c) {
         var p = out.filter(function (x) { return x.name === c.name; })[0];
@@ -656,6 +661,18 @@
     var n = hall.length, order;
     var base = busy ? [POS_FM, DESHAP_POS, POS_ANNAI, POS_DRINK, POS_FR, POS_BUS] : [POS_FM, DESHAP_POS, POS_DRINK, POS_ANNAI, POS_FR, POS_BUS];
     taken.forEach(function (p) { var i = base.indexOf(p); if (i >= 0) base.splice(i, 1); });
+    // 組み合わせの決まり（塙と寺山がそろえば塙＝フロントマネージャー・寺山＝案内フォロワー など）。
+    // 決まりのポジションは、デシャップのすぐあとまで順番を上げる（デシャップは必ず置くので、それより前にはしない）
+    var names = hall.map(function (r) { return r.name; }), want = {};
+    (opt.pairs || []).forEach(function (p) {
+      if (!p.when.every(function (x) { return names.indexOf(x) >= 0; })) return;
+      if ((p.unless || []).some(function (x) { return names.indexOf(x) >= 0; })) return;
+      Object.keys(p.set).forEach(function (who) { if (!want[who]) want[who] = p.set[who]; });
+    });
+    Object.keys(want).forEach(function (who) {
+      var pos = want[who], i = base.indexOf(pos), d = base.indexOf(DESHAP_POS);
+      if (i > d + 1 && d >= 0) { base.splice(i, 1); base.splice(d + 1, 0, pos); }
+    });
     if (n === 1 && taken.indexOf(DESHAP_POS) < 0) order = [DESHAP_POS];
     else order = base;
     while (order.length < n) order.push(order.length % 2 ? POS_BUS : POS_FR);
@@ -665,6 +682,8 @@
         var c = left.filter(function (r) { return canDo(hallAbility(r.name, opt.skills), pos, fb); });
         c.sort(function (a, b) {
           var sa = 0, sb = 0, aa = hallAbility(a.name, opt.skills), ab = hallAbility(b.name, opt.skills);
+          if (want[a.name] === pos) sa += 100; if (want[b.name] === pos) sb += 100;
+          if (want[a.name] && want[a.name] !== pos) sa -= 60; if (want[b.name] && want[b.name] !== pos) sb -= 60;
           if (opt.defaultPos && opt.defaultPos[a.name] === pos) sa += 50; if (opt.defaultPos && opt.defaultPos[b.name] === pos) sb += 50;
           if (opt.defaultPos && opt.defaultPos[a.name] && opt.defaultPos[a.name] !== pos) sa -= 20; if (opt.defaultPos && opt.defaultPos[b.name] && opt.defaultPos[b.name] !== pos) sb -= 20;
           if ((opt.prefer || {})[a.name] === pos) sa += 30; if ((opt.prefer || {})[b.name] === pos) sb += 30;
@@ -695,7 +714,7 @@
     var out = { before: [], lunch: [], dinner: [] }, changes = [], notes = [], SL = { before: '営業前', lunch: 'ランチ', dinner: 'ディナー' };
     ['before', 'lunch', 'dinner'].forEach(function (se) { out[se] = arr(day && day[se]).map(function (e) { return { name: e.name, start: e.start, end: e.end, pos: e.pos || '' }; }); });
     var up = function (se) { return opt.usualPos ? function (n) { return opt.usualPos(n, se); } : null; };
-    var L = assignSession(out.lunch, !!opt.busy, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('lunch'), lock: opt.lock });
+    var L = assignSession(out.lunch, !!opt.busy, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('lunch'), lock: opt.lock, pairs: opt.pairs });
     L.changes.forEach(function (c) { c.sess = 'lunch'; changes.push(c); }); L.notes.forEach(function (x) { if (out.lunch.length) notes.push('ランチに' + x); });
     var lp = {}; out.lunch.forEach(function (r) { lp[r.name] = r.pos; });
     var beforeLeft = [];
@@ -704,9 +723,9 @@
       if (lp[r.name] && HALL_POS.indexOf(lp[r.name]) >= 0) { if (r.pos !== lp[r.name]) { changes.push({ name: r.name, sess: 'before', from: r.pos, to: lp[r.name] }); r.pos = lp[r.name]; } }
       else beforeLeft.push(r);
     });
-    if (beforeLeft.length) { var B = assignSession(beforeLeft, false, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('before'), lock: opt.lock }); B.changes.forEach(function (c) { c.sess = 'before'; changes.push(c); }); }
+    if (beforeLeft.length) { var B = assignSession(beforeLeft, false, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('before'), lock: opt.lock, pairs: opt.pairs }); B.changes.forEach(function (c) { c.sess = 'before'; changes.push(c); }); }
     if (!opt.lunchOnly && out.dinner.length) {
-      var D = assignSession(out.dinner, !!opt.busy, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('dinner'), prefer: lp, lock: opt.lock });
+      var D = assignSession(out.dinner, !!opt.busy, { skills: opt.skills, defaultPos: opt.defaultPos, usualPos: up('dinner'), prefer: lp, lock: opt.lock, pairs: opt.pairs });
       D.changes.forEach(function (c) { c.sess = 'dinner'; changes.push(c); }); D.notes.forEach(function (x) { notes.push('ディナーに' + x); });
     }
     return { day: out, changes: changes, notes: notes };
