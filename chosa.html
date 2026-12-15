@@ -221,7 +221,11 @@ var ST={
   done:{lb:'採用・支払い済み',icon:'✅',c:'var(--s-done)',cb:'var(--s-done-bg)'},
   ng:{lb:'今回は見送り',icon:'🙏',c:'var(--s-ng)',cb:'var(--s-ng-bg)'}
 };
-function votesHTML(p){var v=votesOf(p);return '<span class="votes" title="社長・本店店長・圷店長・佳澄の審査">'+ROLES.map(function(r){var x=v[r[0]];return '<i class="'+(x?x.v:'')+'"></i>'}).join('')+'</span>'}
+// 【R8.12.15】だれが審査したかわからないように、〇の並びを毎回ランダムにする（数だけが伝わる）
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+function votesHTML(p){var v=votesOf(p);var dots=shuffle(ROLES.map(function(r){var x=v[r[0]];return x?x.v:''}));
+  var ok=dots.filter(function(d){return d==='ok'}).length,ng=dots.filter(function(d){return d==='ng'}).length;
+  return '<span class="votes" title="4人の審査（採用'+ok+'・見送り'+ng+'）。だれが審査したかは出しません">'+dots.map(function(d){return '<i class="'+d+'"></i>'}).join('')+'</span>'}
 
 // ===== 起動 =====
 function boot(){
@@ -480,9 +484,15 @@ function renderDetail(){
   h+='<div class="card"><dl class="dt">'+row('人数',p.people+'人')+row('会計（税込）',yen(p.total)+'（1人あたり '+yen(perHead(p))+'）')+row('価格帯',p.priceBand)+row('注文したもの',p.ordered)+row('メニュー構成',p.menu)+row('気づいた点',p.notice)+row('良かったサービス',p.goodService)+row('悪かったサービス',p.badService)+'</dl></div>';
 
   // 審査
-  h+='<div class="card"><h2>審査（4人全員が採用で精算）</h2><div class="vrow">'+ROLES.map(function(r){var x=v[r[0]];
-    return '<div class="vbox '+(x?x.v:'')+'"><div class="r">'+r[1]+'</div><div class="v">'+(x?(x.v==='ok'?'採用':'見送り'):'まだ')+'</div>'+(x?'<div class="note">'+tLabel(x.at)+(x.by?'・'+esc(x.by):'')+'</div>':'')+'</div>'}).join('')+'</div>';
-  ROLES.forEach(function(r){var x=v[r[0]];if(x&&x.note)h+='<div class="note" style="margin-top:6px">💬 '+r[1]+'：'+esc(x.note)+'</div>'});
+  // 【R8.12.15】だれが審査したかは出さない：採用・見送り・まだの数だけ。ひとことも名前を付けずにランダムな順で出す。自分の審査だけは自分に見せる
+  var cnt={ok:0,ng:0,none:0},notes=[];
+  ROLES.forEach(function(r){var x=v[r[0]];cnt[x?x.v:'none']++;if(x&&x.note)notes.push(x.note)});
+  h+='<div class="card"><h2>審査（4人全員が採用で精算）</h2><div class="vrow">'+
+     '<div class="vbox ok"><div class="r">採用</div><div class="v">'+cnt.ok+'人</div></div>'+
+     '<div class="vbox ng"><div class="r">見送り</div><div class="v">'+cnt.ng+'人</div></div>'+
+     '<div class="vbox"><div class="r">まだ</div><div class="v">'+cnt.none+'人</div></div></div>';
+  shuffle(notes).forEach(function(n){h+='<div class="note" style="margin-top:6px">💬 '+esc(n)+'</div>'});
+  if(state.role&&v[state.role])h+='<div class="note" style="margin-top:6px">あなたの審査：'+(v[state.role].v==='ok'?'採用':'見送り')+'（'+tLabel(v[state.role].at)+'）</div>';
   if(state.role&&!p.paid){
     var mine=v[state.role];
     h+='<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px"><textarea class="inp" id="voteNote" rows="2" placeholder="ひとこと（任意）：良かった点や、見送りの理由">'+esc(mine&&mine.note||'')+'</textarea>'+
