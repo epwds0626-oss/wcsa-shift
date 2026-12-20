@@ -13,6 +13,7 @@
   ・投稿は全項目必須。いちばん大事なのは「取り入れるべきこと」。
   ・社長・本店店長・圷店長・佳澄の4人全員が「採用」にした投稿だけ、投稿したスタッフ1人分の会計（会計 ÷ 人数）の30%を研修費として精算する（1円未満切り捨て）。【R8.12.06 1人分に変更】例：4人で10,000円 → 2,500円 × 30% = 750円【R8.12.01 圷店長を追加して4人に】
   ・「採用」にならなかった投稿でも、ルールを守って投稿してくれた場合は1本につき200円を支払う。【R8.12.20 追加】
+      支払ったら社長が記録する（posts/{id}/thanks = {at,amount}）。支払い済みにした投稿は、取り消すまで審査を変えられない。
   ・スタッフの入力まちがいは、社長だけが「精算」の欄で会計・人数・研修費を直せる。支払い済みの投稿は、取り消してから直す。【R8.12.20 追加】
       直した会計・人数は total・people に上書きし、金額を直接決めたときだけ payFix に入れる。最初の入力は payOrig に残す。
   ・社長＝WCSAの管理者ログイン。本店店長＝本店の店長用パスワード、圷店長＝マルコの店長用パスワード（どちらも店長日報と同じ）。佳澄＝このページで社長が設定するパスワード。
@@ -173,6 +174,7 @@ try{ if(!firebase.apps.length)firebase.initializeApp(firebaseConfig); db=firebas
 
 var RATE=0.30;                 // 精算の割合：1人分の会計（会計 ÷ 人数）の30%
 var ACCOUNT='研修費';          // 勘定科目
+var THANKS=200;                // 「採用」にならなかった投稿に支払う額（1本）
 var MAX_DISH=4;                // 料理写真は1〜4枚
 var MIN_ADOPT=20;              // 「取り入れるべきこと」は20文字以上
 var TARGET={enya:'本店',marco:'マルコ',both:'両方'};
@@ -213,6 +215,7 @@ function votesOf(p){
 }
 function statusOf(p){
   if(p.paid)return 'done';   // 支払い済みは、そのとき決まったとおり
+  if(p.thanks)return 'ng';   // 200円を支払い済みのものも同じ
   var v=votesOf(p);
   if(ROLES.some(function(r){return v[r[0]]&&v[r[0]].v==='ng'}))return 'ng';
   if(ROLES.every(function(r){return v[r[0]]&&v[r[0]].v==='ok'}))return 'pay';
@@ -229,6 +232,13 @@ function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()
 function votesHTML(p){var v=votesOf(p);var dots=shuffle(ROLES.map(function(r){var x=v[r[0]];return x?x.v:''}));
   var ok=dots.filter(function(d){return d==='ok'}).length,ng=dots.filter(function(d){return d==='ng'}).length;
   return '<span class="votes" title="4人の審査（採用'+ok+'・見送り'+ng+'）。だれが審査したかは出しません">'+dots.map(function(d){return '<i class="'+d+'"></i>'}).join('')+'</span>'}
+
+// 「採用」にならなかった投稿の200円：支払ったかどうかの札
+function thanksBadge(p){
+  if(statusOf(p)!=='ng')return '';
+  var S=p.thanks?ST.done:ST.pay;
+  return '<span class="badge" style="--c:'+S.c+';--cb:'+S.cb+'">'+(p.thanks?'✅ '+yen(p.thanks.amount)+' 支払い済み':'💰 '+yen(THANKS)+' 支払い待ち')+'</span>';
+}
 
 // ===== 起動 =====
 function boot(){
@@ -300,7 +310,7 @@ function renderCards(){
   else list.forEach(function(p){var S=ST[statusOf(p)];
     h+='<div class="pc" onclick="openDetail(\''+p.id+'\')">'+
       '<div class="th" style="background-image:url('+(p.thumb||'')+')"></div>'+
-      '<div class="bd"><div class="top"><span class="tag '+esc(p.target)+'">'+esc(TARGET[p.target]||'')+'に活かす</span><span>'+dLabel(p.visitDate)+'</span><span>'+esc(p.author)+'</span><span class="spacer"></span>'+votesHTML(p)+'<span class="badge" style="--c:'+S.c+';--cb:'+S.cb+'">'+S.icon+' '+S.lb+'</span></div>'+
+      '<div class="bd"><div class="top"><span class="tag '+esc(p.target)+'">'+esc(TARGET[p.target]||'')+'に活かす</span><span>'+dLabel(p.visitDate)+'</span><span>'+esc(p.author)+'</span><span class="spacer"></span>'+votesHTML(p)+'<span class="badge" style="--c:'+S.c+';--cb:'+S.cb+'">'+S.icon+' '+S.lb+'</span>'+thanksBadge(p)+'</div>'+
       '<div class="ttl">'+esc(p.storeName)+'</div>'+
       '<div class="meta">'+esc(p.area)+'・'+esc(p.genre)+'・1人あたり '+yen(perHead(p))+'</div>'+
       '<div class="adopt"><b>取り入れること：</b>'+esc(p.adopt)+'</div></div></div>';
@@ -497,7 +507,7 @@ function renderDetail(){
      '<div class="vbox"><div class="r">まだ</div><div class="v">'+cnt.none+'人</div></div></div>';
   shuffle(notes).forEach(function(n){h+='<div class="note" style="margin-top:6px">💬 '+esc(n)+'</div>'});
   if(state.role&&v[state.role])h+='<div class="note" style="margin-top:6px">あなたの審査：'+(v[state.role].v==='ok'?'採用':'見送り')+'（'+tLabel(v[state.role].at)+'）</div>';
-  if(state.role&&!p.paid){
+  if(state.role&&!p.paid&&!p.thanks){
     var mine=v[state.role];
     h+='<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px"><textarea class="inp" id="voteNote" rows="2" placeholder="ひとこと（任意）：良かった点や、見送りの理由">'+esc(mine&&mine.note||'')+'</textarea>'+
        '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ok" type="button" onclick="vote(\'ok\')">'+roleName()+'として「採用」</button><button class="btn ng" type="button" onclick="vote(\'ng\')">「見送り」</button>'+
@@ -516,6 +526,13 @@ function renderDetail(){
     else if(state.role==='boss')h+='<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+(p.paid?'<button class="btn sub" type="button" onclick="markPaid(false)">支払い済みを取り消す</button><span class="note">金額を直すときは、先に取り消してください。</span>':'<button class="btn" type="button" onclick="markPaid(true)">'+yen(payOf(p))+' を支払い済みにする</button><button class="btn sub" type="button" onclick="startPayEdit()">✏️ 金額を直す</button>')+'</div>';
     h+='</div>';
   }
+  // 「採用」にならなかった投稿の200円
+  if(st==='ng'){
+    h+='<div class="card"><h2>投稿へのお支払い</h2><div class="pay"><span>「採用」にならなかった投稿：1本につき</span><b>'+yen(p.thanks?p.thanks.amount:THANKS)+'</b></div>'+
+       '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+thanksBadge(p)+(p.thanks?'<span class="note">'+tLabel(p.thanks.at)+' に記録</span>':'')+'</div>';
+    if(state.role==='boss')h+='<div style="margin-top:8px">'+(p.thanks?'<button class="btn sub" type="button" onclick="markThanks(false)">支払い済みを取り消す</button>':'<button class="btn" type="button" onclick="markThanks(true)">'+yen(THANKS)+' を支払い済みにする</button>')+'</div>';
+    h+='</div>';
+  }
   // 領収書（審査する4人だけ）
   if(state.role&&!p.chatKeys)h+='<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="note" style="flex:1">この投稿はまだMusubuチャットに流れていません。</div><button class="btn sub" type="button" onclick="shareNow()">Musubuチャットに流す</button></div>';
   if(state.role){
@@ -528,6 +545,7 @@ function renderDetail(){
 function roleName(){var r=ROLES.filter(function(x){return x[0]===state.role})[0];return r?r[1]:''}
 async function vote(val){
   if(!state.role||!openId)return;
+  if((state.posts[openId]||{}).thanks){toast('支払い済みの投稿です。審査は変えられません');return}
   if(state.role==='boss'&&!isAdmin()){toast('WCSAの管理者ログインが切れています');return}
   var base='chosa/posts/'+openId+'/votes/',w={},raw=(state.posts[openId]||{}).votes||{};
   w[base+state.role]=val===null?null:{v:val,at:Date.now(),note:($('voteNote').value||'').trim()};
@@ -579,6 +597,13 @@ async function markPaid(on){
   if(!on&&!confirm('支払い済みの記録を取り消します。よろしいですか？'))return;
   try{await db.ref('chosa/posts/'+openId+'/paid').set(on?{at:Date.now(),amount:payOf(p),account:ACCOUNT}:null);toast(on?'支払い済みにしました':'取り消しました')}catch(e){toast('保存できませんでした')}
 }
+async function markThanks(on){
+  var p=state.posts[openId];if(!p||state.role!=='boss')return;
+  if(!isAdmin()){toast('WCSAの管理者ログインが切れています');return}
+  if(on&&(p.thanks||statusOf(p)!=='ng'))return;
+  if(!on&&!confirm(yen(p.thanks.amount)+' の支払い済みの記録を取り消します。よろしいですか？'))return;
+  try{await db.ref('chosa/posts/'+openId+'/thanks').set(on?{at:Date.now(),amount:THANKS}:null);toast(on?'支払い済みにしました':'取り消しました')}catch(e){toast('保存できませんでした。もう一度押してください')}
+}
 async function delPost(){
   if(state.role!=='boss'||!openId)return;
   var p=state.posts[openId];
@@ -611,6 +636,10 @@ function renderReview(){
   h+='<div class="card"><h2>⏳ 審査中（'+wait.length+'件）</h2>'+listTable(wait,false)+'</div>';
   h+='<div class="card"><h2>🎉 採用・支払い待ち（'+pay.length+'件・合計 '+yen(pay.reduce(function(s,p){return s+payOf(p)},0))+'）</h2>'+listTable(pay,true)+'</div>';
 
+  // 「採用」にならなかった投稿の200円：支払い待ち
+  var ng=all.filter(function(p){return statusOf(p)==='ng'}),ngYet=ng.filter(function(p){return !p.thanks}),ngDone=ng.filter(function(p){return p.thanks});
+  h+='<div class="card"><h2>💰 '+yen(THANKS)+'の支払い待ち（'+ngYet.length+'件・合計 '+yen(ngYet.length*THANKS)+'）</h2><div class="note" style="margin-bottom:4px">「採用」にならなかった投稿です。'+(state.role==='boss'?'押して開くと、支払い済みにできます。':'')+'</div>'+listTable(ngYet,false)+'</div>';
+
   // 支払い済みを月ごとに（研修費の記録）
   var byM={};done.forEach(function(p){var d=new Date(p.paid.at),k=d.getFullYear()+'年'+(d.getMonth()+1)+'月';(byM[k]=byM[k]||[]).push(p)});
   h+='<div class="card"><h2>✅ 支払い済み（'+ACCOUNT+'）</h2>';
@@ -619,6 +648,16 @@ function renderReview(){
   ks.forEach(function(k){var g=byM[k],sum=g.reduce(function(s,p){return s+(p.paid.amount||0)},0);
     h+='<div style="font-weight:800;margin:8px 0 2px">'+k+'　'+g.length+'件　合計 '+yen(sum)+'</div><table class="ls"><tr><th>支払日</th><th>投稿した人</th><th>店名</th><th style="text-align:right">会計</th><th style="text-align:right">精算額</th></tr>'+
       g.map(function(p){return '<tr onclick="openDetail(\''+p.id+'\')" style="cursor:pointer"><td>'+tLabel(p.paid.at)+'</td><td>'+esc(p.author)+'</td><td>'+esc(p.storeName)+'</td><td class="n">'+yen(p.total)+'</td><td class="n">'+yen(p.paid.amount)+'</td></tr>'}).join('')+'</table>';
+  });
+  h+='</div>';
+
+  // 200円の支払い済みを月ごとに（研修費とは分けて合計する）
+  var tM={};ngDone.forEach(function(p){var d=new Date(p.thanks.at),k=d.getFullYear()+'年'+(d.getMonth()+1)+'月';(tM[k]=tM[k]||[]).push(p)});
+  h+='<div class="card"><h2>✅ '+yen(THANKS)+'の支払い済み</h2>';
+  if(!ngDone.length)h+='<div class="note">まだありません。</div>';
+  Object.keys(tM).forEach(function(k){var g=tM[k];
+    h+='<div style="font-weight:800;margin:8px 0 2px">'+k+'　'+g.length+'件　合計 '+yen(g.reduce(function(s,p){return s+(p.thanks.amount||0)},0))+'</div><table class="ls"><tr><th>支払日</th><th>投稿した人</th><th>店名</th><th style="text-align:right">金額</th></tr>'+
+      g.map(function(p){return '<tr onclick="openDetail(\''+p.id+'\')" style="cursor:pointer"><td>'+tLabel(p.thanks.at)+'</td><td>'+esc(p.author)+'</td><td>'+esc(p.storeName)+'</td><td class="n">'+yen(p.thanks.amount)+'</td></tr>'}).join('')+'</table>';
   });
   h+='</div>';
 
