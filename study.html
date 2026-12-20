@@ -13,14 +13,14 @@
   --ink:#0E212B;
   --ai:#1F4E5F;
   --ai-2:#2E6E82;
-  --gin:#6F7E85;
-  --gin-2:#9AA8AD;
+  --gin:#4E5C63;
+  --gin-2:#57646A;
   --chiai:#A8342B;
-  --kombu:#6B7A3C;
+  --kombu:#56652A;
   --line:rgba(14,33,43,.14);
   --serif:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",YuMincho,"Noto Serif JP",serif;
   --sans:"Hiragino Sans","Yu Gothic","Noto Sans JP",system-ui,sans-serif;
-  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --mono:var(--sans);
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -50,11 +50,11 @@ header{
   letter-spacing:.16em;
 }
 .brand .sub{
-  font-family:var(--mono);font-size:11px;letter-spacing:.18em;
+  font-family:var(--mono);font-size:13px;letter-spacing:.18em;
   color:var(--gin);text-transform:uppercase;
 }
 .brand .count{
-  font-family:var(--mono);font-size:11px;letter-spacing:.06em;
+  font-family:var(--mono);font-size:13px;letter-spacing:.06em;
   color:var(--ai);margin-left:auto;
 }
 
@@ -63,13 +63,13 @@ header{
 .search{
   flex:1 1 220px;min-width:180px;
   padding:9px 14px;border:1px solid var(--line);
-  background:#fff;border-radius:2px;font-family:var(--sans);font-size:14px;color:var(--ink);
+  background:#fff;border-radius:2px;font-family:var(--sans);font-size:15.5px;color:var(--ink);
 }
 .search::placeholder{color:var(--gin-2)}
 .search:focus{outline:2px solid var(--ai-2);outline-offset:1px}
 .shuffle{
   appearance:none;border:1px solid var(--line);background:#fff;cursor:pointer;
-  font-family:var(--sans);font-size:13px;color:var(--ai);
+  font-family:var(--sans);font-size:14px;color:var(--ai);
   padding:9px 16px;border-radius:2px;letter-spacing:.04em;white-space:nowrap;
 }
 .shuffle:hover{background:var(--ice-2);border-color:var(--ai-2)}
@@ -77,11 +77,11 @@ header{
 /* filter chips */
 .filters{display:flex;flex-wrap:wrap;gap:5px;padding:12px 0 14px}
 .f-btn{
-  appearance:none;cursor:pointer;font-family:var(--sans);font-size:12.5px;
+  appearance:none;cursor:pointer;font-family:var(--sans);font-size:14px;
   padding:5px 13px;border:1px solid var(--line);background:transparent;color:var(--gin);
   border-radius:99px;letter-spacing:.02em;display:flex;align-items:center;gap:5px;
 }
-.f-btn .n{font-family:var(--mono);font-size:10px;color:var(--gin-2)}
+.f-btn .n{font-family:var(--mono);font-size:13px;color:var(--gin-2)}
 .f-btn[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--ice-2)}
 .f-btn[aria-pressed="true"] .n{color:var(--gin-2)}
 .f-btn:focus-visible{outline:2px solid var(--ai-2);outline-offset:2px}
@@ -95,15 +95,15 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 90px}
   padding:20px 22px;margin-bottom:26px;position:relative;
 }
 .spotlight .eyebrow{
-  font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--gin);margin-bottom:8px;
+  font-family:var(--mono);font-size:13px;letter-spacing:.2em;color:var(--gin);margin-bottom:8px;
   display:flex;justify-content:space-between;align-items:center;
 }
-.spotlight .genre{font-size:11px;color:var(--kombu)}
+.spotlight .genre{font-size:13px;color:var(--kombu)}
 .spotlight .st-title{font-family:var(--serif);font-size:19px;font-weight:600;margin:0 0 8px;letter-spacing:.03em;line-height:1.4}
-.spotlight .st-body{font-size:14.5px;margin:0}
+.spotlight .st-body{font-size:15.5px;margin:0}
 .spotlight .st-again{
   margin-top:14px;appearance:none;border:1px solid var(--line);background:transparent;cursor:pointer;
-  font-family:var(--mono);font-size:11px;color:var(--ai);padding:5px 12px;border-radius:2px;letter-spacing:.08em;
+  font-family:var(--mono);font-size:13px;color:var(--ai);padding:5px 12px;border-radius:2px;letter-spacing:.08em;
 }
 .spotlight .st-again:hover{background:var(--ice-2)}
 
@@ -113,7 +113,7 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 90px}
   margin:26px 0 4px;padding-bottom:8px;border-bottom:2px solid var(--ink);
   display:flex;align-items:baseline;gap:10px;
 }
-.grp-head .gn{font-family:var(--mono);font-size:11px;color:var(--gin);letter-spacing:.14em;font-weight:400}
+.grp-head .gn{font-family:var(--mono);font-size:13px;color:var(--gin);letter-spacing:.14em;font-weight:400}
 .grp-head:first-of-type{margin-top:6px}
 
 /* trivia list */
@@ -123,18 +123,18 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 90px}
   break-inside:avoid;border-top:1px solid var(--line);padding:15px 0 17px;
 }
 .tcard .th{display:flex;gap:10px;align-items:baseline;margin-bottom:5px}
-.tcard .tnum{font-family:var(--mono);font-size:10px;color:var(--gin-2);flex:0 0 auto;padding-top:2px}
+.tcard .tnum{font-family:var(--mono);font-size:13px;color:var(--gin-2);flex:0 0 auto;padding-top:2px}
 .tcard .tt{font-family:var(--serif);font-size:16px;font-weight:600;letter-spacing:.03em;line-height:1.45;margin:0}
-.tcard .tb{font-size:14px;margin:0;color:#12333f}
+.tcard .tb{font-size:15.5px;margin:0;color:#12333f}
 .tcard mark{background:rgba(168,52,43,.16);color:var(--chiai);padding:0 2px;border-radius:2px}
 
 /* empty state */
 .empty{
-  text-align:center;color:var(--gin);font-size:14px;padding:60px 20px;
+  text-align:center;color:var(--gin);font-size:15.5px;padding:60px 20px;
 }
 .empty .big{font-family:var(--serif);font-size:20px;color:var(--ink);margin-bottom:8px}
 
-footer{max-width:1080px;margin:0 auto;padding:0 20px 60px;color:var(--gin);font-size:12px;line-height:1.9}
+footer{max-width:1080px;margin:0 auto;padding:0 20px 60px;color:var(--gin);font-size:14px;line-height:1.9}
 footer hr{border:0;border-top:1px solid var(--line);margin:0 0 16px}
 
 @media(max-width:600px){
@@ -147,7 +147,7 @@ footer hr{border:0;border-top:1px solid var(--line);margin:0 0 16px}
 .back-wcsa{
   position:fixed;top:12px;right:14px;z-index:60;
   appearance:none;cursor:pointer;
-  font-family:var(--sans);font-size:12.5px;color:var(--ai);
+  font-family:var(--sans);font-size:14px;color:var(--ai);
   background:rgba(255,255,255,.92);border:1px solid var(--line);
   padding:7px 14px;border-radius:99px;letter-spacing:.04em;
   backdrop-filter:blur(6px);box-shadow:0 1px 6px rgba(14,33,43,.10);
@@ -155,25 +155,44 @@ footer hr{border:0;border-top:1px solid var(--line);margin:0 0 16px}
 }
 .back-wcsa:hover{background:#fff;border-color:var(--ai-2)}
 .back-wcsa:active{transform:scale(.96)}
-@media(max-width:600px){.back-wcsa{top:10px;right:10px;font-size:12px;padding:6px 12px}}
+@media(max-width:600px){.back-wcsa{top:10px;right:10px;font-size:14px;padding:6px 12px}}
+
+/* ===== 読みやすさの改修【R8.12.20】 戻るボタンは左上に置き、題名と重ならないようにする ===== */
+.brand{align-items:center;gap:8px 12px}
+.brand h1{letter-spacing:.04em}
+.brand .sub{display:none}
+.back-wcsa{position:static;font-size:14px;font-weight:700;color:var(--ink);min-height:42px;padding:0 14px;border-radius:10px;background:#fff;box-shadow:none;backdrop-filter:none;letter-spacing:0;flex:none}
+.search{font-size:16px;min-height:44px;min-width:150px}
+.shuffle,.spotlight .st-again{min-height:42px;font-size:14px;font-weight:700;letter-spacing:0}
+.f-btn{min-height:38px;font-size:14px;color:var(--ink);background:#fff;letter-spacing:0}
+.f-btn[aria-pressed="true"],.f-btn[aria-pressed="true"] .n{color:#fff}
+nav button{font-size:15px;color:var(--gin);min-height:44px;letter-spacing:0}
+button:focus-visible,input:focus-visible{outline:3px solid #2563EB;outline-offset:2px}
+@media(max-width:600px){.back-wcsa{font-size:14px;padding:0 12px}.brand h1{font-size:21px}.head-in{padding:10px 14px 0}main{padding-left:14px;padding-right:14px}}
+.f-more{display:none}
+@media(max-width:700px){
+  .filters.fold{max-height:96px;overflow:hidden;padding-bottom:0}
+  .f-more{display:block;width:100%;min-height:42px;margin:8px 0 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ai);font:700 14px/1.3 sans-serif;font-family:var(--sans);cursor:pointer}
+}
 </style>
 </head>
 <body>
 
-<button class="back-wcsa" id="backWcsa" type="button">‹ WCSAに戻る</button>
 
 <header>
   <div class="head-in">
     <div class="brand">
+      <button class="back-wcsa" id="backWcsa" type="button" aria-label="WCSAに戻る">‹ 戻る</button>
       <h1>魚の雑学帳</h1>
       <span class="sub">fish &amp; cooking trivia</span>
       <span class="count" id="count"></span>
     </div>
     <div class="controls">
-      <input class="search" id="q" type="search" placeholder="キーワードで探す（例：うま味、生臭さ、アニサキス）" aria-label="雑学を検索">
+      <input class="search" id="q" type="search" placeholder="ことばで探す" aria-label="雑学を検索">
       <button class="shuffle" id="shuffle" type="button">🎲 ランダム</button>
     </div>
-    <div class="filters" id="filters"></div>
+    <div class="filters fold" id="filters"></div>
+    <button class="f-more" id="fMore" type="button" aria-expanded="false">分類をすべて見る ▾</button>
   </div>
 </header>
 
@@ -552,6 +571,15 @@ function spotlight(){
 $('#q').addEventListener('input',e=>{kw=e.target.value.trim();draw();});
 $('#shuffle').onclick=()=>{ spotlight(); window.scrollTo({top:0,behavior:'smooth'}); };
 $('#sp-again').onclick=spotlight;
+
+/* スマホでは分類を2段だけ見せ、押すと全部開く。選ぶと閉じて、選んだ分類の名前を出す */
+const fBox=$('#filters'),fMore=$('#fMore');
+function foldFilters(open){
+  fBox.classList.toggle('fold',!open);fMore.setAttribute('aria-expanded',open);
+  fMore.textContent=open?'分類を閉じる ▴':(curGenre==='all'?'':'「'+GENRES[curGenre].label+'」を表示中　')+'分類をすべて見る ▾';
+}
+fMore.onclick=()=>foldFilters(fBox.classList.contains('fold'));
+fBox.addEventListener('click',e=>{if(e.target.closest('.f-btn'))foldFilters(false);});
 
 drawFilters();
 draw();
