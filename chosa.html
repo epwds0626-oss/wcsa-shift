@@ -13,6 +13,8 @@
   ・投稿は全項目必須。いちばん大事なのは「取り入れるべきこと」。
   ・社長・本店店長・圷店長・佳澄の4人全員が「採用」にした投稿だけ、投稿したスタッフ1人分の会計（会計 ÷ 人数）の30%を研修費として精算する（1円未満切り捨て）。【R8.12.06 1人分に変更】例：4人で10,000円 → 2,500円 × 30% = 750円【R8.12.01 圷店長を追加して4人に】
   ・「採用」にならなかった投稿でも、ルールを守って投稿してくれた場合は1本につき200円を支払う。【R8.12.20 追加】
+  ・スタッフの入力まちがいは、社長だけが「精算」の欄で会計・人数・研修費を直せる。支払い済みの投稿は、取り消してから直す。【R8.12.20 追加】
+      直した会計・人数は total・people に上書きし、金額を直接決めたときだけ payFix に入れる。最初の入力は payOrig に残す。
   ・社長＝WCSAの管理者ログイン。本店店長＝本店の店長用パスワード、圷店長＝マルコの店長用パスワード（どちらも店長日報と同じ）。佳澄＝このページで社長が設定するパスワード。
   ・以前「店長」欄にマルコの店長用パスワードで記録された審査は、圷店長の審査として扱う（votesOf）。支払い済みの投稿は、そのまま支払い済みとして扱う。
   ・データ：
@@ -199,7 +201,7 @@ function once(path){return db?db.ref(path).once('value').then(function(s){return
 function segActive(id,attr,val){document.querySelectorAll('#'+id+' button').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-'+attr)===val)})}
 // 精算額：1人分の会計（会計 ÷ 人数）の30%、1円未満切り捨て。小数の誤差が出ないよう整数で計算する
 function payCalc(total,people){total=Math.round(+total||0);people=Math.round(+people||0);return people>0?Math.floor(total*Math.round(RATE*100)/(people*100)):0}
-function payOf(p){return payCalc(p.total,p.people)}
+function payOf(p){return p.payFix!=null?p.payFix:payCalc(p.total,p.people)}   // 社長が直接決めた金額があれば、それを使う
 function perHead(p){return p.people>0?Math.round(p.total/p.people):0}
 
 // 状態：審査中 → 採用（支払い待ち）→ 支払い済み ／ 1人でも見送りなら 見送り
@@ -472,7 +474,7 @@ async function openDetail(id){
   openId=id;$('modal').hidden=false;renderDetail();
   if(!photoCache[id]){photoCache[id]=(await once('chosa/photos/'+id))||{dishes:[],receipt:''};if(openId===id)renderDetail()}
 }
-function closeDetail(){openId=null;$('modal').hidden=true}
+function closeDetail(){openId=null;payEdit=null;$('modal').hidden=true}
 function refreshDetail(){if(openId&&!$('modal').hidden)renderDetail()}
 function zoom(src){$('zoomImg').src=src;$('zoom').hidden=false}
 function renderDetail(){
@@ -507,9 +509,11 @@ function renderDetail(){
 
   // 精算
   if(st==='pay'||st==='done'){
-    h+='<div class="card"><h2>精算（'+ACCOUNT+'）</h2><div class="pay"><span>会計 '+yen(p.total)+' ÷ '+p.people+'人 = 1人分 '+yen(p.total/p.people)+' × 30% =</span><b>'+yen(payOf(p))+'</b></div>';
+    h+='<div class="card"><h2>精算（'+ACCOUNT+'）</h2><div class="pay"><span>会計 '+yen(p.total)+' ÷ '+p.people+'人 = 1人分 '+yen(p.total/p.people)+' × 30% ='+(p.payFix!=null?' '+yen(payCalc(p.total,p.people))+' → 社長が決めた金額':'')+'</span><b>'+yen(payOf(p))+'</b></div>';
+    if(state.role&&p.payOrig)h+='<div class="note" style="margin-top:6px">✏️ '+tLabel(p.payOrig.at)+' に社長が直しました（最初の入力：会計 '+yen(p.payOrig.total)+'・'+(+p.payOrig.people)+'人）</div>';
     if(p.paid)h+='<div class="note" style="margin-top:6px">✅ '+tLabel(p.paid.at)+' に支払い済み（'+yen(p.paid.amount)+'・'+ACCOUNT+'）</div>';
-    if(state.role==='boss')h+='<div style="margin-top:8px">'+(p.paid?'<button class="btn sub" type="button" onclick="markPaid(false)">支払い済みを取り消す</button>':'<button class="btn" type="button" onclick="markPaid(true)">'+yen(payOf(p))+' を支払い済みにする</button>')+'</div>';
+    if(state.role==='boss'&&!p.paid&&payEdit&&payEdit.id===openId)h+=payEditHTML();
+    else if(state.role==='boss')h+='<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+(p.paid?'<button class="btn sub" type="button" onclick="markPaid(false)">支払い済みを取り消す</button><span class="note">金額を直すときは、先に取り消してください。</span>':'<button class="btn" type="button" onclick="markPaid(true)">'+yen(payOf(p))+' を支払い済みにする</button><button class="btn sub" type="button" onclick="startPayEdit()">✏️ 金額を直す</button>')+'</div>';
     h+='</div>';
   }
   // 領収書（審査する4人だけ）
@@ -519,6 +523,7 @@ function renderDetail(){
     if(state.role==='boss')h+='<div style="text-align:center"><button class="btn sub" type="button" style="color:var(--red)" onclick="delPost()">この投稿を削除する</button></div>';
   }
   $('sheet').innerHTML=h;
+  if($('peCalc'))renderPayEdit();
 }
 function roleName(){var r=ROLES.filter(function(x){return x[0]===state.role})[0];return r?r[1]:''}
 async function vote(val){
@@ -531,6 +536,42 @@ async function vote(val){
     await db.ref().update(w);
     toast(val===null?'審査を取り消しました':roleName()+'の審査を記録しました');
   }catch(e){toast('保存できませんでした。もう一度押してください')}
+}
+// 研修費の金額を直す（社長だけ）【R8.12.20 追加】。入力中の値は payEdit に持ち、ほかの人の書き込みで画面が描き直されても消えない
+var payEdit=null;
+function startPayEdit(){var p=state.posts[openId];if(!p||state.role!=='boss'||p.paid)return;payEdit={id:openId,total:String(p.total),people:String(p.people),fix:p.payFix!=null?String(p.payFix):''};renderDetail();$('pe_total').focus()}
+function cancelPayEdit(){payEdit=null;renderDetail()}
+function payEditHTML(){
+  var ip=function(k,ph){return '<input class="inp" id="pe_'+k+'" type="number" min="'+(k==='fix'?0:1)+'" step="1" inputmode="numeric" placeholder="'+ph+'" value="'+esc(payEdit[k])+'" oninput="payEdit.'+k+'=this.value;renderPayEdit()">'};
+  return '<div class="fields" style="margin-top:12px"><div class="grid2"><label class="f">会計金額（税込）'+ip('total','')+'</label><label class="f">何人で行ったか'+ip('people','')+'</label></div>'+
+    '<label class="f">研修費を直接決める（任意）<small>空のままなら、会計 ÷ 人数 × 30% で計算します。</small>'+ip('fix','空のままで自動計算')+'</label>'+
+    '<div class="calc" id="peCalc"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="peSave" type="button" onclick="savePayEdit()">直した金額を保存</button><button class="btn sub" type="button" onclick="cancelPayEdit()">やめる</button></div></div>';
+}
+// 入力を確かめる。正しければ {total,people,fix,amount}、まちがいがあれば {err}
+function readPayEdit(){
+  var t=+payEdit.total,n=+payEdit.people,raw=String(payEdit.fix).trim(),f=raw===''?null:+raw;
+  if(!(Number.isInteger(t)&&t>=1))return {err:'会計金額は1円以上の整数で入れてください'};
+  if(!(Number.isInteger(n)&&n>=1))return {err:'人数は1以上の整数で入れてください'};
+  if(f!==null&&!(Number.isInteger(f)&&f>=0))return {err:'研修費は0円以上の整数で入れてください'};
+  if(f!==null&&f>t)return {err:'研修費が会計金額より大きくなっています'};
+  return {total:t,people:n,fix:f,amount:f!==null?f:payCalc(t,n)};
+}
+function renderPayEdit(){
+  var r=readPayEdit(),p=state.posts[openId];
+  $('peSave').disabled=!!r.err;
+  $('peCalc').innerHTML=r.err?'<span style="color:var(--red);font-weight:700">'+r.err+'</span>':'<span>今の研修費 '+yen(payOf(p))+' → 直した後 <b>'+yen(r.amount)+'</b></span>';
+}
+async function savePayEdit(){
+  var p=state.posts[openId];if(!p||!payEdit||state.role!=='boss')return;
+  if(!isAdmin()){toast('WCSAの管理者ログインが切れています');return}
+  if(p.paid){toast('支払い済みです。先に取り消してください');return}
+  var r=readPayEdit();if(r.err){toast(r.err);return}
+  var b='chosa/posts/'+openId+'/',w={},o=p.payOrig||{total:p.total,people:p.people};
+  w[b+'total']=r.total;w[b+'people']=r.people;w[b+'payFix']=r.fix;
+  w[b+'payOrig']={total:o.total,people:o.people,at:Date.now()};
+  var keep=payEdit;payEdit=null;   // 保存の知らせで描き直されたとき、入力欄を閉じておく
+  try{await db.ref().update(w);toast('研修費を '+yen(r.amount)+' に直しました');refreshDetail()}
+  catch(e){payEdit=keep;refreshDetail();toast('保存できませんでした。もう一度押してください')}
 }
 async function markPaid(on){
   var p=state.posts[openId];if(!p||state.role!=='boss')return;
