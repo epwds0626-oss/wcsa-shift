@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>飲食店ヒント帳</title>
+<!--
+  飲食店ヒント帳【追加 R8.12.20】
+  ・新着は hint-news.json、20店は hint-shops.json。新着を足す時は hint-news.json だけを差し替える
+  ・?shop=marco で開くと、最初からマルコの企画を表示する
+-->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap">
+<style>
+:root{color-scheme:light only;--bg:light-dark(#ffffff,#121a17);--ink:light-dark(#17211d,#f1f4ef);--sub:light-dark(#52605a,#aebbb4);--red:light-dark(#c4213a,#a81b31);--yel:#f7cb45;--tint:light-dark(#fdeaea,#24302b);--line:light-dark(#d9dfdb,#34423c);--link:light-dark(#a8142c,#ff9aa6)}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.7 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip;line-break:strict}
+h1,h2{font-family:"Dela Gothic One","Zen Kaku Gothic New",sans-serif;font-weight:400;line-height:1.2;margin:0;text-wrap:balance}
+h2{font-size:clamp(26px,4vw,38px)}h3{margin:0;font-size:19px;line-height:1.45;font-weight:900}p{margin:0}
+.band{padding:clamp(32px,5vw,60px) max(5vw,16px)}.in{max-width:1200px;margin:auto}
+a{color:var(--link)}svg{display:block;width:100%;height:auto}
+button,input{font:inherit}:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.bar{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:8px max(5vw,16px)}
+.bar button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font-weight:700;cursor:pointer}.bar b{font-size:17px}
+</style></head><body>
+<div class="bar"><button type="button" onclick="goHome()">‹ 戻る</button><b>ヒント帳</b></div>
+
+<style>
+.hero{background:var(--red);color:#fff;overflow:hidden}
+.hero h1{font-size:clamp(36px,6.4vw,60px)}.hero p.lead{max-width:38em;margin-top:10px;font-size:17px}
+#upd{display:inline-block;background:var(--yel);color:#17211d;font-weight:900;padding:4px 12px;border-radius:6px;margin-top:14px}
+.who{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 0;align-items:center}
+.who button,.slip button{min-height:46px;padding:8px 20px;border-radius:6px;border:2px solid #fff;background:none;color:#fff;font-weight:900;cursor:pointer}
+.who button[aria-pressed=true]{background:#fff;color:#8f1226}
+.who #any{background:var(--yel);border-color:var(--yel);color:#17211d;margin-left:auto}
+.belt{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:18px calc(-1*max(5vw,16px)) 0;padding:0 max(5vw,16px);background:linear-gradient(#0000 0 42%,#26332d 42%)}
+.belt button{border:0;background:none;color:#fff;padding:0 0 12px;cursor:pointer;font-weight:700;font-size:15px;line-height:1.35;transition:transform .2s}
+.belt button:hover{transform:translateY(-5px)}.belt button[aria-pressed=true]{color:var(--yel);transform:translateY(-12px)}
+.belt button:focus-visible{outline-offset:-3px}
+@media(max-width:800px){.belt{grid-template-columns:repeat(4,minmax(0,1fr));background:repeating-linear-gradient(#0000 0 0,#26332d 0 100%);padding-top:18px;row-gap:14px}.belt button{font-size:14px}.who #any{margin-left:0}}
+.slip{background:#fffdf6;color:#17211d;margin-top:26px;padding:clamp(20px,3vw,36px);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px 44px;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),98% 100%,96% calc(100% - 9px),94% 100%,92% calc(100% - 9px),90% 100%,88% calc(100% - 9px),86% 100%,84% calc(100% - 9px),82% 100%,80% calc(100% - 9px),78% 100%,76% calc(100% - 9px),74% 100%,72% calc(100% - 9px),70% 100%,68% calc(100% - 9px),66% 100%,64% calc(100% - 9px),62% 100%,60% calc(100% - 9px),58% 100%,56% calc(100% - 9px),54% 100%,52% calc(100% - 9px),50% 100%,48% calc(100% - 9px),46% 100%,44% calc(100% - 9px),42% 100%,40% calc(100% - 9px),38% 100%,36% calc(100% - 9px),34% 100%,32% calc(100% - 9px),30% 100%,28% calc(100% - 9px),26% 100%,24% calc(100% - 9px),22% 100%,20% calc(100% - 9px),18% 100%,16% calc(100% - 9px),14% 100%,12% calc(100% - 9px),10% 100%,8% calc(100% - 9px),6% 100%,4% calc(100% - 9px),2% 100%,0 calc(100% - 9px))}
+.slip>*{display:grid;gap:12px;align-content:start}.slip h2{font-size:clamp(27px,3.8vw,40px);color:#b01a31}
+.slip.in2{animation:pop .35s}@keyframes pop{from{transform:translateY(-26px);opacity:0}}
+.slip ol{margin:0;padding-left:1.5em;display:grid;gap:6px}.slip li::marker{font-weight:900;color:#b01a31}
+.slip .pop{background:var(--yel);padding:12px 16px;font-weight:900;font-size:18px;line-height:1.5}
+.slip dl{margin:0;display:grid;grid-template-columns:6em minmax(0,1fr);gap:6px 10px;border-top:2px dashed #b9b3a0;padding-top:12px}.slip dt{font-weight:900}.slip dd{margin:0}
+.slip button{border-color:#17211d;color:#17211d;justify-self:start}.slip .src{font-size:14px;color:#4d584f}
+@media(max-width:760px){.slip{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band hero" id="plan"><div class="in">
+<h1>飲食店ヒント帳</h1>
+<p class="lead">人気店の「仕掛け」の皿を1枚取ってください。本店とマルコの料理に掛け合わせた、オリジナルの企画が伝票で出てきます。</p>
+<span id="upd">更新日を読み込み中</span>
+<div class="who" id="who"><button aria-pressed="true">本店</button><button aria-pressed="false">マルコ</button><button id="any">おまかせで1枚</button></div>
+<div class="belt" id="belt"></div>
+<div class="slip" id="slip" aria-live="polite"></div>
+</div></header>
+
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 24px;align-items:center}
+.tools button,.more{min-height:44px;padding:8px 16px;border:2px solid var(--ink);background:none;color:var(--ink);border-radius:6px;font-weight:700;cursor:pointer}
+.tools button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tools input{min-height:44px;flex:1 1 200px;max-width:340px;padding:8px 14px;border:2px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:16px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:34px 26px}
+.card{display:flex;flex-direction:column;gap:8px}
+.pic{border-radius:8px;overflow:hidden;position:relative}
+.new{position:absolute;left:10px;top:10px;background:var(--yel);color:#17211d;font-weight:900;font-size:14px;padding:2px 10px;border-radius:4px}
+.meta{font-size:14px;color:var(--sub)}.price{font-weight:900}
+.hint{background:var(--tint);padding:10px 14px;border-radius:6px;font-size:15px}.hint b{display:block;color:var(--link)}
+.go{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:auto;font-size:15px;font-weight:700}.go a{padding:10px 0}
+.more{display:block;margin:30px auto 0}[hidden]{display:none!important}
+.empty{grid-column:1/-1;color:var(--sub)}
+</style>
+<main>
+<section class="band" id="news"><div class="in"><h2>新着のヒント</h2>
+<div class="tools" id="ntools"></div><div class="list" id="nlist"><p class="empty">読み込み中です。</p></div>
+<button class="more" id="nmore" hidden>もっと見る</button></div></section>
+
+<style>.use{background:var(--yel);color:#17211d}.use .three{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:26px}
+.use .three div{display:grid;gap:8px;align-content:start}.use h3{font-size:21px}.use a{color:#8f1226;font-weight:900;padding:8px 0}
+.quiz{background:light-dark(#17211d,#0b110f);color:#fff}.quiz h2+p{margin-top:8px}#q{margin-top:24px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px 44px;align-items:center}
+#q h3{font-size:clamp(20px,2.6vw,26px);margin-bottom:16px}#q .op{display:grid;gap:10px}
+#q button{min-height:50px;text-align:left;padding:10px 18px;border:2px solid #fff;border-radius:6px;background:none;color:#fff;font-weight:700;cursor:pointer}
+#q button.ok{background:var(--yel);border-color:var(--yel);color:#17211d}#q button.ng{opacity:.55;text-decoration:line-through}#q button:disabled{cursor:default}
+#q .ans{margin-top:16px;display:grid;gap:12px}#q .ans b{color:var(--yel);font-size:20px}#q .next{justify-self:start;background:#fff;color:#17211d;text-align:center}
+@media(max-width:700px){#q{grid-template-columns:minmax(0,1fr)}}</style>
+<section class="band use"><div class="in"><h2>迷ったら、この3つから始める</h2><div class="three">
+<div><h3>1. 本店「ストップ握り」</h3><p>平日のお客様を増やすことに直接効くので、一番先です。カウンター6席だけで試せます。</p><a href="#plan" data-p="本店,1">伝票を見る</a></div>
+<div><h3>2. 本店「どぶ汁三変化」</h3><p>今が旬の名物を使い、紙1枚で始められます。失敗しても元に戻せます。</p><a href="#plan" data-p="本店,2">伝票を見る</a></div>
+<div><h3>3. マルコ「今月の主役」</h3><p>すでにあるサラダバーを、もう一度来る理由に変えます。品数は増やしません。</p><a href="#plan" data-p="マルコ,6">伝票を見る</a></div>
+</div></div></section>
+<section class="band quiz" id="quiz"><div class="in"><h2>人気店の頭の中クイズ</h2><p>5問です。答えの後に、商売の学びが1つ出ます。</p><div id="q"></div></div></section>
+
+<section class="band" id="shops"><div class="in"><h2>料理とサービスが面白い20店</h2>
+<p class="meta" style="margin-top:8px">価格は記事掲載時のものです。古い情報には年を付けています。行く前に店へ確認してください。</p>
+<div class="tools" id="stools"></div><div class="list" id="slist"></div></div></section>
+</main>
+<style>footer{background:#17211d;color:#f1f4ef;font-size:15px}</style>
+<footer class="band"><div class="in"><p>絵はこのページのために描いたイメージで、実際の料理とは違います。本物は「写真」「動画」のボタンから、Google画像検索とYouTubeの検索結果で見られます。</p></div></footer>
+
+<script>
+function goHome(){try{if(window.parent&&window.parent!==window&&typeof window.parent.switchMode==='function'){window.parent.switchMode('shift');return}}catch(e){}location.href='./'}
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const plate=(c='#fff')=>`<ellipse cx="160" cy="150" rx="118" ry="20" fill="#0003"/><ellipse cx="160" cy="138" rx="118" ry="26" fill="${c}"/><ellipse cx="160" cy="134" rx="92" ry="17" fill="#0000000f"/>`;
+const bowl=c=>`<ellipse cx="160" cy="172" rx="70" ry="9" fill="#0003"/><path d="M58 96q8 70 70 76h64q62-6 70-76z" fill="${c}"/><path d="M205 172q50-14 57-76h-26q-4 56-46 76z" fill="#0002"/><ellipse cx="160" cy="96" rx="102" ry="26" fill="#fff"/><ellipse cx="160" cy="96" rx="94" ry="21" fill="#fbf6e6"/>`;
+const nig=(x,y,c,l)=>`<g transform="translate(${x} ${y})"><path d="M4 30q0-16 20-16h44q20 0 20 16 0 14-18 14H22Q4 44 4 30z" fill="#fffdf4"/><path d="M0 24Q4 2 36 0q44-2 58 20 2 12-8 12-34-12-78 0-8 0-8-8z" fill="${c}"/><path d="M22 6l12 16M42 3l12 17M62 4l11 17" stroke="${l}" stroke-width="3" stroke-linecap="round" opacity=".7"/></g>`;
+const A={
+sushi:['#f4b8a8',plate('#26332d')+nig(62,94,'#d62f45','#ff9aa0')+nig(166,94,'#ff9a5c','#ffe0c4')],
+don:['#8fc7d8',bowl('#22506b')+`<path d="M78 92q10-28 44-24l8 26-34 8z" fill="#d62f45"/><path d="M116 88q20-30 50-20l2 30-40 6z" fill="#ff9a5c"/><path d="M162 92q10-30 44-22l4 24-34 10z" fill="#fff" stroke="#f3b6bd" stroke-width="4"/><g fill="#f2632c"><circle cx="212" cy="86" r="8"/><circle cx="226" cy="90" r="8"/><circle cx="216" cy="98" r="8"/><circle cx="232" cy="100" r="7"/><circle cx="202" cy="100" r="7"/></g><path d="M140 70q10-26 30-18-4 22-30 18z" fill="#3d8a4d"/>`],
+pasta:['#f6d067',plate()+`<g fill="none" stroke="#eeb73c" stroke-width="9" stroke-linecap="round"><path d="M92 126q68-70 136 0"/><path d="M104 130q56-84 112 0"/><path d="M118 132q42-92 86 0"/></g><g fill="none" stroke="#f9d877" stroke-width="5" stroke-linecap="round"><path d="M98 132q62-60 124 0"/><path d="M128 132q34-70 64 0"/></g><path d="M126 92q34-30 70 0-8 18-34 16t-36-16z" fill="#c9302c"/><path d="M152 78q2-22 22-22 2 20-22 22z" fill="#3d8a4d"/>`],
+grill:['#e8743b',`<path d="M46 108h228l-18 58H64z" fill="#2b2f2e"/><path d="M58 112h204l-6 18H64z" fill="#ff5a2a"/><path d="M42 102h236M42 112h236" stroke="#111" stroke-width="5"/><path d="M78 100q4-40 42-44 38 4 42 44z" fill="#f3e6d0"/><path d="M120 58v40M98 64l12 34M142 64l-12 34" stroke="#c9ab84" stroke-width="4"/><path d="M178 100q-4-24 22-26h34q22 4 16 26z" fill="#d88a5a"/><path d="M192 82l-6 16M212 78l-5 20M232 80l-4 18" stroke="#8a4523" stroke-width="4"/>`],
+fish:['#4aa5c4',`<path d="M0 128q40-16 80 0t80 0 80 0 80 0v72H0z" fill="#2b7c9d"/><path d="M70 96q60-60 136-12l40-28-8 44 8 42-40-26q-76 42-136-20z" fill="#e4576a"/><path d="M76 102q58 42 130 8-60 44-130-8z" fill="#ffd9d4"/><circle cx="100" cy="90" r="7" fill="#fff"/><circle cx="99" cy="90" r="4" fill="#17211d"/><path d="M128 74q12 24 0 46M130 66q24-26 50-4" fill="none" stroke="#b22f45" stroke-width="4"/><path d="M70 98Q40 60 46 0" fill="none" stroke="#fff" stroke-width="2"/>`],
+meat:['#d9b28a',`<ellipse cx="160" cy="156" rx="112" ry="16" fill="#0003"/><path d="M50 122h220l-16 32H66z" fill="#2a2a2a"/><ellipse cx="160" cy="122" rx="112" ry="22" fill="#3c3c3c"/><path d="M96 112q2-40 64-42 62 2 64 42-18 16-64 16t-64-16z" fill="#7a3a1f"/><path d="M106 96q10-20 54-22" fill="none" stroke="#b56a3d" stroke-width="7" stroke-linecap="round"/><path d="M122 84l70 32M142 78l66 28" stroke="#42190b" stroke-width="5"/><circle cx="84" cy="118" r="11" fill="#f2912c"/><circle cx="240" cy="116" r="12" fill="#3d8a4d"/><path d="M130 56q-10-14 0-28M166 52q-10-14 0-28M202 56q-10-14 0-28" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>`],
+egg:['#f3e2c4',bowl('#b5483a')+`<path d="M92 92q4-26 40-22 30-18 56 2 36 0 36 22-20 16-66 16t-66-18z" fill="#fff"/><circle cx="158" cy="84" r="21" fill="#f79a1c"/><circle cx="151" cy="77" r="6" fill="#ffd27a"/>`],
+sake:['#6f87b8',`<ellipse cx="160" cy="174" rx="110" ry="10" fill="#0003"/><path d="M106 30h26v32q18 12 18 34v76H88V96q0-22 18-34z" fill="#1f5a44"/><path d="M88 104h62v42H88z" fill="#fff"/><path d="M104 114h30M104 124h30M104 134h20" stroke="#c4213a" stroke-width="4"/><path d="M104 20h30v14h-30z" fill="#c4213a"/><path d="M178 124h64l-8 48h-48z" fill="#fff"/><ellipse cx="210" cy="124" rx="32" ry="8" fill="#dcebf5"/><path d="M228 130h12l-7 42h-10z" fill="#0001"/>`],
+salad:['#f0a9a0',bowl('#f7cb45')+`<path d="M74 92q0-38 40-34 10 18 0 40z" fill="#4e9a4b"/><path d="M106 94q6-48 48-38 8 26-6 44z" fill="#86c05a"/><path d="M150 96q4-44 46-36 10 22 0 40z" fill="#4e9a4b"/><path d="M194 96q10-34 48-18-2 20-20 28z" fill="#86c05a"/><circle cx="130" cy="92" r="13" fill="#e23b3b"/><circle cx="192" cy="90" r="13" fill="#e23b3b"/><circle cx="160" cy="100" r="11" fill="#fff" stroke="#c7407a" stroke-width="4"/>`],
+bread:['#c9844a',plate()+`<path d="M76 124q0-44 48-44t48 44q-48 18-96 0z" fill="#e6a44d"/><path d="M98 92l12 34M122 84l8 44M146 90l4 36" stroke="#b8722a" stroke-width="5" stroke-linecap="round"/><path d="M158 128q-2-34 36-38 46 0 48 34-38 18-84 4z" fill="#f3c67a"/><path d="M172 112q12-16 34-14" fill="none" stroke="#fff3d6" stroke-width="6" stroke-linecap="round"/>`],
+screen:['#7d6bb0',`<path d="M34 34h252v96H34z" fill="#17211d"/><path d="M42 42h236v80H42z" fill="#dff2f6"/><g transform="translate(58 52) scale(.8)">${nig(0,10,'#d62f45','#ff9aa0')}</g><g transform="translate(164 52) scale(.8)">${nig(0,10,'#ff9a5c','#ffe0c4')}</g><path d="M20 144h280v26H20z" fill="#e9dcc4"/><path d="M20 162h280v8H20z" fill="#c9b48c"/>`],
+shop:['#85b9a5',`<path d="M44 70h232v104H44z" fill="#f5ead3"/><path d="M30 74l24-36h212l24 36z" fill="#26332d"/><g fill="#c4213a"><path d="M92 76h44v46H92zM140 76h44v46h-44zM188 76h44v46h-44z"/></g><path d="M92 122h140v52H92z" fill="#8a5a33"/><path d="M162 122v52" stroke="#5c3a1e" stroke-width="4"/><circle cx="66" cy="112" r="13" fill="#f7cb45"/><circle cx="256" cy="112" r="13" fill="#f7cb45"/>`]};
+const art=k=>{const a=A[k]||A.shop;return `<svg viewBox="0 0 320 190" role="img" aria-label="料理のイメージ絵"><path d="M0 0h320v190H0z" fill="${a[0]}"/><path d="M0 150h320v40H0z" fill="#00000014"/>${a[1]}</svg>`};
+const T=[
+['選ばせる','don','青森魚菜センター','自分で選んだ物には愛着がわき、写真を撮って人に話したくなります。'],
+['止めるまで続く','sushi','牛たん山科','終わりをお客様が決めるので、押し売りに感じず、自然に「もう1つ」が出ます。'],
+['味を変える','egg','挽肉と米','同じ料理でも食べ方が変わると飽きません。1皿の満足が2皿分に近づきます。'],
+['目の前で仕上げる','meat','さわやか','音と湯気と動きは味の一部になります。動画に撮られ、お客様が宣伝してくれます。'],
+['比べさせる','sake','喜三郎農場・KURAND','2つ並べると、知らない人でも違いがわかります。わかる楽しさが値段の納得になります。'],
+['数をしぼる','pasta','佰食屋','終わりが見えると仕込みのムダが減り、お客様には「今日行く理由」が生まれます。'],
+['季節で入れ替える','salad','ブロンコビリー','変わる日が決まっていると、前に来た方が「また見に行こう」と思えます。'],
+['物語を見せる','shop','沼津魚がし鮨・芝浜市場','誰がどこで仕入れたかがわかると、魚の値段ではなく店の信用で選ばれます。']];
+const P={本店:[
+['大洗ちょいのせ丼','ご飯とあら汁を先に出し、その日の地魚の小皿6種から3つ選んで自分でのせてもらう。',['朝の仕入れで6種を決め、1皿のグラムをそろえる','iPadに「3つ選ぶ」を作る','平日の昼だけ、10食で試す'],'大洗の海から、今日の3つを選んでください。','選ばれた魚の順位と、残った量','小皿が増えて洗い物が増える。木の盆に6種を一度にのせて運ぶ'],
+['ストップ握り','カウンターで8貫を出した後、「ストップ」と言うまで地魚を1貫ずつ握る。8貫・10貫・会席の3段階で入口の値段を作る。',['8貫の内容と、追加1貫の値段を決める','予約制で平日の6席だけ開ける','9貫目から、産地を一言そえて出す'],'ストップと言われるまで、握ります。','1人あたりの追加の貫数','追加の値段を先に伝えないと不信につながる。席に必ず値段を置く'],
+['どぶ汁三変化','前浜鮟鱇のどぶ汁を、そのまま、柚子と七味、あん肝を溶いた雑炊の3回に分けて楽しんでもらう。',['3つの食べ方を3行で紙に書く','薬味の小皿と雑炊用のご飯を量る','ホールが最初に15秒で説明する'],'一杯目は海、二杯目は柚子、三杯目は肝。','雑炊とあん肝の追加注文数','雑炊の火加減を聞かれる。ホール全員が一度食べて覚える'],
+['穴子の一本切り','活じめ穴子の天丼を一本のまま運び、客席ではさみを入れて仕上げる。',['丼からはみ出す長さを決める','切る位置と一言を全員でそろえる','「動画どうぞ」と声をかけてから切る'],'切る音まで、ごちそうです。','穴子天丼の注文数と、投稿の数','混む時間は人手が足りない。20食以上の注文が重なる時は厨房で切る'],
+['産地くらべ握り','同じ種類の魚を、大洗・那珂湊と他の産地で1貫ずつ並べ、答え合わせの札を裏返して置く。',['その日にそろう魚を1種だけ選ぶ','産地を書いた札を伏せて出す','当たった方に、魚の話を一言する'],'どちらが大洗の魚でしょう？','注文数と、追加の1貫が出た割合','そろわない日は出さない。産地は仕入れの記録どおりに書く'],
+['平日十二膳','その日の地魚で作る、平日12食だけの御膳。なくなったら終わりにする。',['前日に魚を決めず、朝の仕入れで決める','残りの数を入口の札で見せる','売り切れの時刻を毎日書く'],'本日の十二膳、あと◯膳です。','売り切れた時刻と、捨てた量','早く売り切れても増やさない。数を守ることが信用になる'],
+['大洗 魚ごよみ','毎月1種だけ主役の魚を決め、会計時に来月の魚を書いた小さな暦を渡す。',['3か月分の主役を決める','主役の1品と、短い説明を作る','会計で「来月は◯◯です」と伝える'],'来月の主役は、まだ海にいます。','暦を持って来た方の人数','不漁の月がある。暦には「水揚げにより変わります」と書く'],
+['今朝の一枚','その日の魚と仕入れた人の写真を1枚撮り、ひと言を付けて入口とSNSに出す。',['朝、魚を持った写真を1枚撮る','魚の名前・産地・おすすめを書く','同じ写真をInstagramにも載せる'],'今朝、この魚に決めました。','写真の魚を注文した方の数','毎日変わらないと逆効果。撮れない日は前日の物を必ず外す']],
+マルコ:[
+['仕上げはあなた','基本のパスタ1皿に、リコッタ、素揚げ野菜、スプラウトなど6種から2つを選んでのせてもらう。',['余りやすい食材から6種を選ぶ','1種の量をグラムで決める','カウンター席だけで1週間試す'],'最後のひと皿は、あなたが作る。','選ばれた順位と、食材の残り','補充の作業場所が狭い。トッピングは厨房でのせて出す'],
+['チーズ、ストップまで','客席で塊のチーズを削り、「ストップ」の声で止める。',['有料の値段と、上限のグラムを決める','削る前に「止めてくださいね」と言う','混まない平日だけで試す'],'「ストップ」は、あなたの合図で。','注文した方の割合と、1皿に使ったグラム','チーズの原価が読めなくなる。上限を決めて、器具を重さで管理する'],
+['ソースは三度おいしい','パスタをそのまま、レモンオイルで、最後はちぎりパンで残りのソースまで楽しんでもらう。',['合うパスタを1種だけ選ぶ','3つの食べ方をQR注文の画面に書く','パンを追加注文できるようにする'],'ソースを残すなんて、もったいない。','パンの追加数と、皿に残ったソース','パンを焼く手間が増える。前の日の販売数に合わせて焼く'],
+['湯気のどぶ汁パスタ','出す予定のどぶ汁パスタに、客席で熱い肝のソースを小鍋から注いで完成させる。',['小鍋と、1人分のソースの量を決める','注ぐ人と、かける一言を決める','2月末までの期間限定にする'],'大洗の鍋が、パスタになりました。','どぶ汁パスタの注文数と、投稿の数','熱いのでやけどに注意。お子様の席では厨房で仕上げる'],
+['海と山のハーフ','魚介と野菜のパスタを半分ずつ、1皿に並べる。組み合わせは店が決めた1つだけ。',['同じ太さの麺で作れる2種を選ぶ','平日限定、1日10皿で試す','「どちらが好きでしたか」と聞く'],'海派ですか、山派ですか。','注文数と、どちらが人気だったか','フライパンが2つ要る。混む土日と月曜には出さない'],
+['本日十皿の浜パスタ','その日の魚介で作る10皿だけのパスタ。本店の仕入れとつないで、マルコだけの味にする。',['朝、本店と魚の種類と量を確かめる','ソースは1種類に固定する','残り数をQR注文の画面に出す'],'今日の海だけで、十皿。','売り切れた時刻と、捨てた量','本店の魚代がマルコに混ざる。移した量と金額を必ず記録する'],
+['サラダバー今月の主役','サラダバーの1品だけを毎月入れ替え、器の前に主役の札を立てる。',['旬の野菜を1つ決める','人気の低い1品と入れ替える','翌月の主役も札に書く'],'今月の主役は、この子です。','主役の減り方と、残った量','品数を増やすと補充が大変になる。必ず1つ外して1つ入れる'],
+['棚のワイン、お皿の相手','物販の棚のワインに、「この皿に合う」とメニュー名を書いた札を足す。',['棚から3本だけ選ぶ','合うパスタを1皿ずつ決める','食後に棚を見やすい席へ案内する'],'さっきの味を、家にも連れて帰る。','棚の3本が売れた数','すすめ過ぎない。運転する方には持ち帰り用として話す']]};
+let sh=new URLSearchParams(location.search).get('shop')==='marco'?'マルコ':'本店',ti=1,tm;
+$('belt').innerHTML=T.map((t,i)=>`<button data-i="${i}" aria-pressed="false"><svg viewBox="30 15 260 175" aria-hidden="true">${A[t[1]][1]}</svg>${t[0]}</button>`).join('');
+const pick=()=>{for(const b of $('belt').children)b.setAttribute('aria-pressed',+b.dataset.i===ti);for(const b of $('who').querySelectorAll('button:not(#any)'))b.setAttribute('aria-pressed',b.textContent===sh)};
+const slip=()=>{pick();const t=T[ti],p=P[sh][ti],s=$('slip');
+ s.innerHTML=`<div><p class="src">${sh} × ${t[0]}（手本：${t[2]}）</p><h2>${p[0]}</h2><p>${p[1]}</p><p class="pop">${p[3]}</p><p><b>なぜ効くか：</b>${t[3]}</p></div><div><h3>始め方</h3><ol>${p[2].map(x=>`<li>${x}</li>`).join('')}</ol><dl><dt>見る数字</dt><dd>${p[4]}</dd><dt>落とし穴</dt><dd>${p[5]}</dd></dl><button id="cp">LINE用に文章をコピー</button></div>`;
+ s.classList.remove('in2');void s.offsetWidth;s.classList.add('in2');
+ $('cp').onclick=async e=>{const x=`【${sh}の企画】${p[0]}\n${p[1]}\n\n■始め方\n${p[2].map((v,i)=>`${i+1}. ${v}`).join('\n')}\n\n■お客様への言葉\n${p[3]}\n\n■見る数字\n${p[4]}\n\n■注意\n${p[5]}`;try{await navigator.clipboard.writeText(x);e.target.textContent='コピーしました'}catch{e.target.textContent='コピーできません。文章を選んでください'}}};
+$('belt').onclick=e=>{const b=e.target.closest('button');if(b){clearInterval(tm);ti=+b.dataset.i;slip()}};
+$('who').onclick=e=>{const b=e.target.closest('button');if(!b)return;clearInterval(tm);
+ if(b.id!=='any'){sh=b.textContent;return slip()}
+ let to;do to=Math.random()*8|0;while(to===ti);
+ if(matchMedia('(prefers-reduced-motion:reduce)').matches){ti=to;return slip()}
+ let k=0;tm=setInterval(()=>{if(++k>10){clearInterval(tm);ti=to;slip()}else{ti=(ti+1)%8;pick()}},80)};
+for(const l of document.querySelectorAll('[data-p]'))l.addEventListener('click',()=>{clearInterval(tm);const[a,b]=l.dataset.p.split(',');sh=a;ti=+b;slip()});
+slip();
+const Q=[
+['meat','佰食屋は、なぜ1日100食で店を閉めるのでしょう？',['肉が100食分しか買えないから','早く売れたら早く帰れるようにするため','行列を長くするため'],1,'数の上限が、働く人のごほうびになりました。マルコの「17時に全員退勤」も、仕込みの終わりの数を先に決めると守りやすくなります。'],
+['sushi','東也の握りは8貫で1,980円。10貫はいくらでしょう？',['2,280円','2,580円','2,980円'],2,'2貫の差で1,000円上がります。値段の差は量だけではなく、中身の違いでも作れます。おまかせの2段目には、主役の魚を入れます。'],
+['salad','ブロンコビリーは、サラダの中身を年に何回替えるでしょう？',['2回','4回','6回'],2,'2か月に1回です。毎日替えなくても、替わる時期を決めて知らせれば、もう一度来る理由になります。'],
+['pasta','ジョリーパスタの窯焼きパスタに、用意していない物は？',['大盛り','チーズ','牡蠣'],0,'オーブンで焼くので時間もかかります。手のかかる料理は「やらない事」を先に決めると、注文が増えても現場が崩れません。'],
+['don','青森の「のっけ丼」で、お客様が最初に買う物は？',['完成した海鮮丼','食事券','魚1匹'],1,'先に券を買うと、その後は値段を気にせず選ぶ楽しさに集中できます。本店の「3つ選ぶ」も、先に全体の値段を1つ決めるのがこつです。']];
+let qi=0,pt=0;
+const quiz=()=>{const q=Q[qi];$('q').innerHTML=`<div class="pic">${art(q[0])}</div><div><h3>第${qi+1}問 ${q[1]}</h3><div class="op">${q[2].map((o,i)=>`<button data-o="${i}">${o}</button>`).join('')}</div><div class="ans" aria-live="polite"></div></div>`};
+$('q').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.className==='next'){if(++qi>=Q.length){qi=0;pt=0}return quiz()}
+ const q=Q[qi],o=+b.dataset.o,bs=$('q').querySelectorAll('[data-o]');if(o===q[3])pt++;
+ bs.forEach((x,i)=>{x.disabled=true;x.className=i===q[3]?'ok':'ng'});
+ const end=qi===Q.length-1;
+ $('q').querySelector('.ans').innerHTML=`<b>${o===q[3]?'正解です':'おしい、正解は「'+q[2][q[3]]+'」'}</b><p>${q[4]}</p>${end?`<p>5問中${pt}問正解でした。</p>`:''}<button class="next">${end?'もう一度やる':'次の問題へ'}</button>`};
+quiz();
+const url=u=>/^https:\/\//.test(u||'')?u:'';
+const links=(x,q)=>`<div class="go">${url(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">元の記事</a>`:''}<a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}" target="_blank" rel="noopener">写真</a><a href="${url(x.video)?esc(x.video):'https://www.youtube.com/results?search_query='+encodeURIComponent(q)}" target="_blank" rel="noopener">動画</a></div>`;
+const card=(x,n)=>`<article class="card"><div class="pic">${art(x.art)}${n?'<span class="new">新着</span>':''}</div><p class="meta">${esc(x.meta)}</p><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p>${x.price?`<p class="price">${esc(x.price)}</p>`:''}${x.why?`<p><b>なぜ効くか：</b>${esc(x.why)}</p>`:''}${x.hint?`<p class="hint"><b>${esc(x.forShop||'企画')}${x.idea?'「'+esc(x.idea)+'」':''}</b>${esc(x.hint)}${x.measure?'<br><strong>見る数字：</strong>'+esc(x.measure):''}</p>`:''}${links(x,x.q||x.title)}</article>`;
+const jd=d=>{const[y,m,a]=String(d).split('-').map(Number);return `${y}年${m}月${a}日`};
+function board(tools,list,rows,opt){
+ const cats=['すべて',...new Set(rows.map(r=>r.cat))];let cat='すべて',word='',n=opt.n||999;
+ $(tools).innerHTML=cats.map(c=>`<button aria-pressed="${c==='すべて'}">${esc(c)}</button>`).join('')+`<input id="${tools}-q" type="search" placeholder="料理や店名で検索" aria-label="料理や店名で検索">`;
+ const draw=()=>{const r=rows.filter(x=>(cat==='すべて'||x.cat===cat)&&JSON.stringify(x).toLowerCase().includes(word));
+  $(list).innerHTML=r.slice(0,n).map(x=>card(x,opt.isNew?.(x))).join('')||'<p class="empty">当てはまるものがありません。別の言葉で検索してください。</p>';
+  if(opt.more)$(opt.more).hidden=r.length<=n};
+ $(tools).onclick=e=>{const b=e.target.closest('button');if(!b)return;cat=b.textContent;for(const o of $(tools).querySelectorAll('button'))o.setAttribute('aria-pressed',o===b);draw()};
+ $(tools+'-q').oninput=e=>{word=e.target.value.trim().toLowerCase();draw()};
+ if(opt.more)$(opt.more).onclick=()=>{n+=12;draw()};
+ 
+ draw()}
+const get=f=>fetch(f).then(r=>{if(!r.ok)throw r.status;return r.json()});
+get('hint-shops.json?v='+Date.now()).then(s=>board('stools','slist',s.map(x=>({...x,meta:x.cat+'／'+x.place})),{})).catch(()=>$('slist').textContent='20店の情報を読み込めませんでした。ページを開き直してください。');
+get('hint-news.json?v='+Date.now()).then(s=>{
+ s.sort((a,b)=>b.added.localeCompare(a.added)||b.date.localeCompare(a.date));
+ const last=s[0].added,[y,m,d]=last.split('-').map(Number),old=(Date.now()-new Date(y,m-1,d))/864e5;
+ $('upd').textContent=jd(last)+' 更新'+(old>3?'（3日以上、新着がありません）':'');
+ board('ntools','nlist',s.map(x=>({...x,meta:x.cat+'／'+jd(x.date)+(x.dateNote||'')})),{n:12,more:'nmore',isNew:x=>x.added===last});
+}).catch(()=>{$('upd').textContent='新着を読み込めませんでした';$('nlist').innerHTML='<p class="empty">新着を読み込めませんでした。ページを開き直してください。</p>'});
+}
+</script></body></html>
