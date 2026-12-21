@@ -1085,7 +1085,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
           📋 勤怠CSVをアップ
           <input type="file" accept=".csv" style="display:none" onchange="handleIncentiveCsv(event)">
         </label>
-        <span style="font-size:12px;color:var(--text2);margin-left:8px">月次勤怠CSVを選択</span>
+        <span style="font-size:12px;color:var(--text2);margin-left:8px">ふだんは打刻から自動で入ります（自動で入らないときだけ使う）</span>
       </div>
 
       <!-- 按分表 -->
@@ -1095,7 +1095,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
         <div style="font-size:12px;color:var(--text2);margin-top:8px" id="ch-inc-updated"></div>
       </div>
       <div id="ch-inc-empty" style="font-size:13px;color:var(--text2);text-align:center;padding:16px 0">
-        勤怠CSVをアップロードすると按分額が表示されます
+        社長がログインした状態でこの画面を開くと、打刻から按分額が自動で入ります
       </div>
     </div>
   </div>
@@ -4221,6 +4221,87 @@ function calcIncentive(staff, shopKey, pool) {
   return result;
 }
 
+// ===== インセンティブ：打刻から自動で按分時間を入れる【R8.12.21】 =====
+// 社長がログインした状態でチャレンジを開くと、給与システムの打刻（data.js の計算）を読み、
+// そのチャレンジの月（1日〜末日）に「その店で実際に働いた時間」を人ごとに集計して
+// incentive/{店}/{月} に保存する。スタッフの画面は保存された数字を表示する。
+var INC_PAYROLL_JS = '/epwds0626-oss-payroll-system/js/data.js';
+var incAutoState = {};   // '店|月' → { busy } / { at:最後に計算した時刻 }
+function incCalcInFrame(Y, M, ST, SK) {
+  // 暦月の範囲。暦月は給与月 M（〜20日）と M+1（21日〜）にまたがるので両方から読む
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+  var first = Y + '-' + pad(M) + '-01';
+  var last  = Y + '-' + pad(M) + '-' + pad(new Date(Y, M, 0).getDate());
+  var pms = [[Y, M], M === 12 ? [Y + 1, 1] : [Y, M + 1]];
+  var out = [];
+  employees.forEach(function (e2) {
+    if (!e2 || !e2.id || !e2.name) return;
+    var ids = e2.store === '両店' ? [e2.id + '_enya', e2.id + '_marco'] : [e2.id];
+    var h = 0, days = {};
+    ids.forEach(function (id) {
+      var seen = {};
+      pms.forEach(function (pm) {
+        getExtendedDailyList(id, pm[0], pm[1], true).forEach(function (d) {
+          if (d.date < first || d.date > last || seen[d.date]) return;
+          seen[d.date] = true;
+          if (dayStoreOf(id, d, e2) !== ST) return;          // その店で働いた日だけ
+          if ((d.actual || 0) > 0) { h += d.actual; days[d.date] = true; }
+        });
+      });
+    });
+    if (h > 0) out.push({ name: e2.name, store: SK, role: e2.type || '', hours: Math.round(h * 100) / 100, days: Object.keys(days).length });
+  });
+  return { staff: out, first: first, last: last };
+}
+function loadIncentiveHours(Y, M, ST, SK) {
+  return new Promise(function (resolve) {
+    var f = document.createElement('iframe'); f.hidden = true; f.title = 'インセンティブ用の打刻取得';
+    var to;
+    var done = function (v) { clearTimeout(to); window.removeEventListener('message', onMsg); f.remove(); resolve(v); };
+    var onMsg = function (e) { if (e.source !== f.contentWindow || !e.data || e.data.kind !== 'incHours') return; done(e.data); };
+    window.addEventListener('message', onMsg);
+    to = setTimeout(function () { done({ ok: false, err: '時間切れ' }); }, 30000);
+    var S = 'script';
+    f.srcdoc = '<!doctype html><meta charset="utf-8">' +
+      '<' + S + ' src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></' + S + '>' +
+      '<' + S + ' src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></' + S + '>' +
+      '<' + S + ' src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></' + S + '>' +
+      '<' + S + ' src="' + INC_PAYROLL_JS + '?t=' + Date.now() + '"></' + S + '>' +
+      '<' + S + '>var incCalcInFrame=' + incCalcInFrame.toString() + ';\n' +
+      '(async function(){try{' +
+      '  await new Promise(function(r){var un=firebase.auth().onAuthStateChanged(function(u){un();r(u)})});' +
+      '  if(!firebase.auth().currentUser)throw new Error("未ログイン");' +
+      '  var res=await Promise.all([FB.employees().once("value"),FB.attendance().once("value"),FB.timecard().once("value")]);' +
+      '  var ev=res[0].val()||{};employees=(Array.isArray(ev)?ev.filter(Boolean):Object.values(ev));' +
+      '  attendance=res[1].val()||{};timecardLive=res[2].val()||{};' +
+      '  var r=incCalcInFrame(' + Y + ',' + M + ',' + JSON.stringify(ST) + ',' + JSON.stringify(SK) + ');' +
+      '  parent.postMessage({kind:"incHours",ok:true,staff:r.staff,first:r.first,last:r.last},"*");' +
+      '}catch(err){parent.postMessage({kind:"incHours",ok:false,err:String(err&&err.message||err)},"*")}})();' +
+      '</' + S + '>';
+    document.body.appendChild(f);
+  });
+}
+function autoIncentive(shopKey) {
+  var mk = getMonthKey(), key = shopKey + '|' + mk, st = incAutoState[key] || {};
+  if (st.busy || (st.at && Date.now() - st.at < 10 * 60 * 1000)) return;   // 10分以内に計算済みなら読み直さない
+  incAutoState[key] = { busy: true };
+  var ym = mk.split('-').map(Number);
+  loadIncentiveHours(ym[0], ym[1], shopKey === 'enya' ? '本店' : 'マルコ', shopKey).then(function (r) {
+    incAutoState[key] = { at: Date.now() };
+    if (!r || !r.ok || !db) return;   // ログインしていない端末：保存済みの数字をそのまま表示
+    var now = new Date(), p2 = function (n) { return String(n).padStart(2, '0'); };
+    var today = now.getFullYear() + '-' + p2(now.getMonth() + 1) + '-' + p2(now.getDate());
+    var to = today < r.last ? today : r.last;
+    db.ref('incentive/' + shopKey + '/' + mk).set({
+      staff: r.staff, auto: true,
+      updated: '打刻から自動計算 ' + now.getFullYear() + '/' + (now.getMonth() + 1) + '/' + now.getDate() + ' ' + p2(now.getHours()) + ':' + p2(now.getMinutes()) +
+        '（' + r.first.slice(5).replace('-', '/') + '〜' + to.slice(5).replace('-', '/') + 'の実働）'
+    }).then(function () {
+      if (getChShopKey() === shopKey && getMonthKey() === mk) renderIncentive(shopKey);
+    });
+  });
+}
+
 function renderIncentive(shopKey) {
   var isEnya = shopKey === 'enya';
 
@@ -4251,6 +4332,7 @@ function renderIncentive(shopKey) {
 
   // Firebaseから勤怠データ取得
   if (!db) return;
+  autoIncentive(shopKey);   // 社長がログインしていれば、打刻から按分時間を自動で入れ直す
   getIncRef(shopKey).once('value', function(snap) {
     var d = snap.val();
     var poolEl   = document.getElementById('ch-inc-pool');
@@ -4277,7 +4359,7 @@ function renderIncentive(shopKey) {
 
     if (tableWrap) tableWrap.style.display = 'block';
     if (emptyEl) emptyEl.style.display = 'none';
-    if (updEl) updEl.textContent = '勤怠データ: ' + d.updated;
+    if (updEl) updEl.textContent = d.auto ? d.updated : '勤怠データ: ' + d.updated + '（CSV）';
 
     var rows = calcIncentive(d.staff, shopKey, pool);
     if (tableEl) {
