@@ -274,6 +274,14 @@ button:focus-visible,select:focus-visible,input:focus-visible,.hcard:focus-visib
 .cal-day.today .day-num{background:var(--accent);color:#fff;display:inline-block;min-width:28px;padding:0 5px;border-radius:14px;text-align:center}
 .cal-day.closed-day{background:#ebebf1}
 .shift-dot{font-size:13px;color:var(--text2)}
+.cal-n.k-r span{color:#7a4fb5}.cal-n.k-r b{font-size:14px}
+.rsv-row{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line,#e6e9ee);font-size:14px;line-height:1.5}
+.rsv-row:last-child{border-bottom:none}
+.rsv-row .rt{flex:0 0 92px;font-weight:800;font-variant-numeric:tabular-nums}
+.rsv-row .rn{font-weight:800;white-space:nowrap}
+.rsv-row .rm{color:var(--text2);font-size:13px}
+.rsv-row .rtag{font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;margin-left:4px;background:#efe7fa;color:#7a4fb5}
+.rsv-row .rnote{display:block;color:#a04a00;font-size:13px}
 .cal-n{display:flex;align-items:baseline;gap:8px;line-height:1.45}
 .cal-n span{font-size:13px;font-weight:700}
 .cal-n b{font-size:16px;font-weight:800;color:var(--text)}
@@ -6131,7 +6139,7 @@ function renderCal() {
     sf.innerHTML = '<option value="">全員を表示</option>';
     S.staff.forEach(function(s){ var o=document.createElement('option'); o.value=s; o.textContent=s; if(s===curVal)o.selected=true; sf.appendChild(o); });
   }
-  acalLoad(true); wxLoad(yr, mo);
+  acalLoad(true); wxLoad(yr, mo); rsvLoad();
   var grid = document.getElementById('calGrid');
   var days = grid.querySelectorAll('.cal-day');
   var i;
@@ -6633,7 +6641,149 @@ function acalRefreshStaff(){
     var m = document.getElementById('shiftModal'); if (m && m.classList.contains('open') && S.selDate) renderStaffDayInfo(S.selDate);
   }, 50);
 }
-function staffCalExtra(dt){ return wxCell(dt) + acalEvCellHTML(dKey(dt)); }
+
+// ===== 予約（Gmailの予約メールから自動で入る）【R8.12.22】 =====
+// 本店：トレタのウェブ予約の通知（完了・変更・キャンセル）＋毎朝の予約一覧PDF（電話予約も入った3日分）
+// マルコ：予約システムの「予約が入りました」メール
+// GAS（FishHackのプロジェクト「予約.gs」）が reservations/{enya|marco}/{日付} に入れる。
+// 予約一覧PDFは reservations_pdf/enya/{日付} に届くので、この画面で読み取って _pdf に入れ、PDFは消す。
+var RSV = { d: {}, sub: {}, pdfBusy: {} };
+function rsvShop(){ return currentShop === 1 ? 'marco' : 'enya'; }
+function rsvLoad(){
+  if (!db) return;
+  var sk = rsvShop();
+  if (RSV.sub[sk]) return;
+  RSV.sub[sk] = true;
+  db.ref('reservations/' + sk).orderByKey().startAt(dKey(new Date(Date.now() - 45 * 864e5))).on('value', function(sn){
+    RSV.d[sk] = sn.val() || {};
+    acalRefreshStaff();
+  });
+  if (sk === 'enya') db.ref('reservations_pdf/enya').on('value', function(sn){
+    var v = sn.val() || {};
+    Object.keys(v).forEach(function(date){ rsvReadPdf(date, v[date]); });
+  });
+}
+// トレタの予約一覧PDFの文字（位置つき）を、1件ずつの予約にする
+// items: [{x, y, s}]（PDFの座標。y は下から上へ大きくなる）
+function rsvFromPdfItems(items) {
+  var T = /^\d{1,2}:\d{2}$/;
+  var it = items.filter(function (i) { return String(i.s).trim(); })
+    .map(function (i) { return { x: i.x, y: i.y, s: String(i.s).normalize('NFKC').trim() }; });
+  var head = it.filter(function (i) { return i.s === '時間'; })[0];
+  var top = head ? head.y - 4 : 1e9;
+  var body = it.filter(function (i) { return i.y < top; });
+  // 左端の時刻：上から「入店」「退店」の順に2つずつ
+  var times = body.filter(function (i) { return i.x < 70 && T.test(i.s); }).sort(function (a, b) { return b.y - a.y; });
+  var starts = [];
+  for (var k = 0; k < times.length; k++) {
+    var t = times[k], n = times[k + 1];
+    if (n && t.y - n.y < 14) { starts.push({ t: t.s, e: n.s, y: t.y }); k++; }
+    else starts.push({ t: t.s, e: '', y: t.y });
+  }
+  return starts.map(function (st, i) {
+    var yTop = st.y + 6, yBot = i + 1 < starts.length ? starts[i + 1].y + 6 : -1e9;
+    var mine = body.filter(function (b) { return b.y <= yTop && b.y > yBot && !(b.x < 70 && T.test(b.s)); })
+      .sort(function (a, b) { return b.y - a.y || a.x - b.x; });
+    var col = function (x0, x1) { return mine.filter(function (b) { return b.x >= x0 && b.x < x1; }); };
+    var join = function (arr, sep) {   // 同じ行は空白、行が変わると sep
+      var out = '', py = null;
+      arr.forEach(function (b) { out += (py === null ? '' : (Math.abs(py - b.y) < 3 ? ' ' : sep)) + b.s; py = b.y; });
+      return out;
+    };
+    var nameRaw = join(col(70, 180), ' ');
+    // 名前は名字だけ（「いいやま ゆうき 様」→「いいやま様」）。2人書いてあれば両方
+    var name = nameRaw.split('様').map(function (p) { return p.trim(); }).filter(Boolean).map(function (p) {
+      var w = p.split(/\s+/); return (w[0] === 'ふるさと納税' && w[1] ? w[0] + ' ' + w[1] : w[0]) + '様';
+    }).join('・');
+    var n = parseInt(join(col(180, 215), ''), 10) || 0;
+    var seat = join(col(215, 305), ' ');
+    var note = join(col(305, 9999), ' / ');
+    var idm = note.match(/#(\d+)/);
+    note = note.replace(/#\d+/, '').replace(/^\s*\/\s*|\s*\/\s*$/g, '').replace(/\s*\/\s*\/\s*/g, ' / ').trim();
+    var r = { t: st.t, e: st.e, name: name, n: n, seat: seat, note: note, src: 'toreta' };
+    if (idm) r.id = idm[1];
+    if (/テイクアウト/.test(seat)) r.to = 1;
+    return r;
+  });
+}
+
+function rsvPdfLib(){
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (RSV.libP) return RSV.libP;
+  RSV.libP = new Promise(function(ok, ng){
+    var sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload = function(){ window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; ok(window.pdfjsLib); };
+    sc.onerror = function(){ RSV.libP = null; ng(new Error('pdf.js')); };
+    document.head.appendChild(sc);
+  });
+  return RSV.libP;
+}
+// 予約一覧PDFを読み取って、その日の予約（_pdf）にする。読み取ったPDFは消す
+function rsvReadPdf(date, v){
+  if (!v || !v.b64 || RSV.pdfBusy[date]) return;
+  RSV.pdfBusy[date] = true;
+  rsvPdfLib().then(function(lib){
+    var bin = atob(v.b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return lib.getDocument({ data: u8 }).promise;
+  }).then(function(doc){
+    var pages = [];
+    for (var p = 1; p <= doc.numPages; p++) pages.push(doc.getPage(p).then(function(pg){
+      return pg.getTextContent().then(function(tc){
+        return tc.items.map(function(it){ return { x: it.transform[4], y: it.transform[5] - pg.pageNumber * 10000, s: it.str }; });
+      });
+    }));
+    return Promise.all(pages);
+  }).then(function(all){
+    var list = rsvFromPdfItems([].concat.apply([], all));
+    var cur = ((RSV.d.enya || {})[date] || {})._pdf;
+    if (cur && (cur.at || 0) > (v.at || 0)) return db.ref('reservations_pdf/enya/' + date).remove();   // もっと新しいPDFで読み取り済み
+    return db.ref('reservations/enya/' + date + '/_pdf').set({ at: v.at || Date.now(), list: list })
+      .then(function(){ return db.ref('reservations_pdf/enya/' + date).remove(); });
+  }).catch(function(e){ console.warn('予約一覧PDFの読み取りに失敗', date, e); })
+    .then(function(){ RSV.pdfBusy[date] = false; });
+}
+// その日の予約の一覧（時間順）
+function rsvList(date){
+  var day = (RSV.d[rsvShop()] || {})[date] || {}, pdf = day._pdf, cx = day._cx || {}, out = [], ids = {};
+  var webs = Object.keys(day).filter(function(k){ return k.charAt(0) !== '_'; }).map(function(k){ return day[k]; });
+  if (pdf && pdf.list) {
+    // PDF（朝の時点の全部の予約）＋そのあとに入ったウェブ予約
+    pdf.list.forEach(function(r){ out.push(r); if (r.id) ids[r.id] = 1; });
+    webs.forEach(function(w){ if (!(w.id && ids[w.id]) && (w.at || 0) > (pdf.at || 0)) out.push(w); });
+    out = out.filter(function(r){ return !(r.id && cx[r.id] && cx[r.id] > (pdf.at || 0)); });   // そのあとのキャンセル
+  } else out = webs;
+  return out.sort(function(a, b){ return String(a.t).localeCompare(String(b.t)); });
+}
+function rsvSum(list){
+  var dine = list.filter(function(r){ return !r.to; });
+  return { g: dine.length, n: dine.reduce(function(a, r){ return a + (+r.n || 0); }, 0), to: list.length - dine.length };
+}
+function rsvCell(date){
+  var sm = rsvSum(rsvList(date));
+  if (!sm.g && !sm.to) return '';
+  return '<div class="cal-n k-r"><span>予</span><b>' + (sm.g ? sm.g + '組' + sm.n + '名' : '') + (sm.to ? (sm.g ? '＋' : '') + '持帰' + sm.to : '') + '</b></div>';
+}
+function rsvDayHTML(date){
+  var list = rsvList(date); if (!list.length) return '';
+  var sm = rsvSum(list), day = (RSV.d[rsvShop()] || {})[date] || {};
+  var h = '<div class="sec-label">📋 予約　' + sm.g + '組 ' + sm.n + '名' + (sm.to ? '・持ち帰り ' + sm.to + '件' : '') + '</div><div style="margin-bottom:10px">';
+  list.forEach(function(r){
+    h += '<div class="rsv-row"><span class="rt">' + escHtml(r.t) + (r.e ? '〜' + escHtml(r.e) : '') + '</span><span>' +
+      '<span class="rn">' + escHtml(r.name || '') + '</span> ' + (+r.n || 0) + '名' + (r.kids ? '（子' + r.kids + '）' : '') +
+      (r.seat ? ' <span class="rm">席 ' + escHtml(r.seat) + '</span>' : '') +
+      (r.to ? '<span class="rtag">持ち帰り</span>' : '') + (r.src === 'web' ? '<span class="rtag">ウェブ</span>' : '') +
+      (r.course ? '<span class="rnote">🍱 ' + escHtml(r.course) + '</span>' : '') +
+      (r.note ? '<span class="rnote">📝 ' + escHtml(r.note) + '</span>' : '') + '</span></div>';
+  });
+  h += '</div>';
+  if (rsvShop() === 'enya') h += '<div class="muted" style="font-size:12px;margin:-4px 0 10px">' +
+    (day._pdf ? 'トレタの予約一覧（' + new Date(day._pdf.at).toLocaleString('ja-JP', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'}) + '）＋その後のウェブ予約' :
+      '電話の予約は、3日前の朝にトレタの予約一覧が届いてから入ります') + '</div>';
+  return h;
+}
+function staffCalExtra(dt){ return rsvCell(dKey(dt)) + wxCell(dt) + acalEvCellHTML(dKey(dt)); }
 function renderStaffDayInfo(dt){
   var box = document.getElementById('shiftDayInfo'); if (!box || !dt) return;
   wxLoad(dt.getFullYear(), dt.getMonth());
@@ -6641,7 +6791,7 @@ function renderStaffDayInfo(dt){
   if (ww && ww.c != null) h += '<div class="adi-cmp">🌤 ' + wxLine(wk >= tdy ? '<b>予報</b> ' : '<b>実際</b> ', dt) + '</div>';
   if (wk < tdy && wf) h += '<div class="adi-cmp muted">前日までの予報 ' + wxIcon(wf.c) + ' ' + wxName(wf.c) + ' ' + wxTemp(wf) + '</div>';
   acalEventsOn(wk).forEach(function(e){ h += '<div class="adi-ev lv' + (e.lv||1) + '">' + (e.area === '全国' ? '📺' : '🎌') + ' ' + acalEsc(e.t) + '</div>'; });
-  box.innerHTML = h ? '<div style="margin:2px 0 10px">' + h + '</div>' : '';
+  box.innerHTML = (h ? '<div style="margin:2px 0 10px">' + h + '</div>' : '') + rsvDayHTML(wk);
 }
 function renderAdminDayInfo(){
   var box = document.getElementById('adminDayInfo'); if (!box || !S.adminSelDate) return;
