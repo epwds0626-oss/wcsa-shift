@@ -599,9 +599,11 @@ function loadPunchesLive(periodList){
   const allExp=[];for(const e2 of employees){if(e2.store==="両店"){allExp.push({...e2,id:e2.id+"_enya",name:e2.name+"【本店】"});allExp.push({...e2,id:e2.id+"_marco",name:e2.name+"【マルコ】"})}else allExp.push(e2)}
   const tg={};for(const e2 of employees){if(e2.payType==="月給"){const v=getMonthlyTargetGross(e2.id,Y,M);if(v)tg[e2.name]=v}}
   for(const emp of allExp){
-    const id=String(emp.id);const store=id.includes("_enya")?"本店":id.includes("_marco")?"マルコ":(emp.store||"");
+    const id=String(emp.id);const home=id.includes("_enya")?"本店":id.includes("_marco")?"マルコ":(emp.store==="マルコ"?"マルコ":"本店");
     for(const d of getExtendedDailyList(emp.id,Y,M,true)){
       if(d.date<p.startDate||d.date>p.endDate)continue;
+      // 【R8.12.21】その日に実際に働いた店（打刻キオスクで選んだ店）。無ければ所属店
+      const store=typeof dayStoreOf==="function"?dayStoreOf(emp.id,d,emp):(d.store||home);
       const br=(d.breaks||[]).filter(b=>b.start||b.end);
       out.push({name:emp.name,store,date:d.date,in:d.punchIn||"",out:d.punchOut||"",br:br.map(b=>[b.start||"",b.end||""]),
         brMins:d.breakMins||(d.breaks||[]).reduce((s,b)=>s+(b.minutes||0),0),
@@ -896,20 +898,26 @@ function compute(){
   people.forEach(p=>{
     const st=cfg.staff[p.name]; if(st.type!=="月給"||st.include===false)return;
     const amt=periodTG[p.name]!=null?periodTG[p.name]:num(st.rate); // その月の目標総支給（履歴）を優先
-    const cnt={}; rows.filter(r=>r.name===p.name).forEach(r=>cnt[r.store]=(cnt[r.store]||0)+1);
-    const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];
-    const s=top?top[0]:(st.home||"本店");
-    if(!top){
+    // 【R8.12.21】月給は、本店・マルコで実際に働いた時間の割合で分け、各店の営業日に均等に配る
+    const hrs={}; rows.filter(r=>r.name===p.name&&!r.miss).forEach(r=>hrs[r.store]=(hrs[r.store]||0)+(r.work||0));
+    let parts=Object.entries(hrs).filter(([,h])=>h>0);
+    const totH=parts.reduce((a,[,h])=>a+h,0);
+    if(!totH){
+      const s=st.home||"本店";
       const d0=dates[0].replace(/\//g,"-"), d1=dates[dates.length-1].replace(/\//g,"-");
       if(st.hire&&st.hire>d1)return;               // まだ入社していない期間
       if(st.leave&&st.leave<d0)return;             // 退職後の期間
       if(!rows.some(r=>r.store===s))return;        // その店に打刻が1件もない期間（開店前など）
+      parts=[[s,1]];
     }
+    const sum=parts.reduce((a,[,h])=>a+h,0);
     const sr=shahoRate+(st.kaigo?R.kaigo/100:0);
-    const od=openDays(s); if(!od.length)return;
-    const g=amt/od.length, er=g*((st.shaho?sr:0)+(st.koyo?R.koyo/100:0)+R.rousai/100);
-    od.forEach(d=>{const r=rows.find(x=>x.name===p.name&&x.date===d&&x.store===s);
-      res[d][s].cost+=g+er; res[d][s].items.push({name:p.name,type:"月給",work:r?r.work:0,ot:r?r.ot:0,night:r?r.night:0,gross:g,er,off:!r&&!p.nopunch});});
+    parts.forEach(([s,h])=>{
+      const od=openDays(s); if(!od.length)return;
+      const g=amt*(h/sum)/od.length, er=g*((st.shaho?sr:0)+(st.koyo?R.koyo/100:0)+R.rousai/100);
+      od.forEach(d=>{const r=rows.find(x=>x.name===p.name&&x.date===d&&x.store===s);
+        res[d][s].cost+=g+er; res[d][s].items.push({name:p.name,type:"月給",work:r?r.work:0,ot:r?r.ot:0,night:r?r.night:0,gross:g,er,off:!r&&!p.nopunch});});
+    });
   });
   // 役員報酬：設定の月額を本店／マルコの割合で分け、各店の営業日に均等配分（月給者と同じ考え方）【追加 R8.11.07】
   const ex=num(cfg.execPay);
@@ -1438,7 +1446,7 @@ function renderCmp(){
     <p class="note">${an?`差＝${cols[0].lb} − 比較した期間（緑＝${cols[0].lb}のほうが良い、赤＝悪い）。${cols[0].partial?`${cols[0].lb}は途中のため、比べる側も同じ日付の範囲（${cols[0].ds[0].slice(5)}〜${cols[0].ds[cols[0].ds.length-1].slice(5)}を${anCmpMode==="fy"?"1年前":"ずらした範囲"}）で比べます。`:""}前年度の打刻が給与システムにない日は人件費・営業利益を「—」にします。期間が長いため、取得に少し時間がかかります。`:isDay?"差＝当日 − 比較日（緑＝当日のほうが良い、赤＝悪い）。先週＝7日前、先月＝4週前（28日前）、前年＝364日前で、どれも同じ曜日どうしで比べます。"
       :`差＝当月 − 比較月（緑＝当月のほうが良い、赤＝悪い）。${cols[0].partial?`今月は途中のため、先月・前年も同じ日付の範囲（1日〜${cols[0].ds.length}日）で比べます。`:""}月ごとに土日祝の日数が違うと売上も変わるので、見出しの日数も見てください。`}`+
     (A?`「年間の利益 ○万円相当」は、人件費率・食材費率・FL比率の差が1年続いた場合の営業利益への影響です（FL比率は人件費率と食材費率の合計なので、足し合わせないでください。直近1年の売上 ${yen(A.year)}${A.days<365?`・${A.days}日分から年換算`:""}で計算。1pt＝約${Math.round(A.year/100/1e4).toLocaleString()}万円）。`:"")+
-    `${cmpStore==="本店"?"本店の売上・率は本店＋FishHackで計算。":""}${cmpStore==="マルコ"?"マルコの人件費には本店から出向している2名分は入っていません。":""}人件費は打刻から日別の表と同じ方法で計算し、月給者は営業日で日割りです。${isDay?"1日だけの比較は天気や予約で大きくぶれるため、同じ傾向が何日も続くかを見てください。":"人件費・食材費・固定費が1日でも出せない月は、少なく出るのを防ぐため、その項目と営業利益を「—」にします。"}</p>`;
+    `${cmpStore==="本店"?"本店の売上・率は本店＋FishHackで計算。":""}${cmpStore?"12/21以降の打刻は、その日に実際に働いた店（打刻で選んだ店）の人件費に入ります。月給の人は本店・マルコで働いた時間の割合で分けます。12/20以前は所属店で計算しています。":""}人件費は打刻から日別の表と同じ方法で計算し、月給者は営業日で日割りです。${isDay?"1日だけの比較は天気や予約で大きくぶれるため、同じ傾向が何日も続くかを見てください。":"人件費・食材費・固定費が1日でも出せない月は、少なく出るのを防ぐため、その項目と営業利益を「—」にします。"}</p>`;
   box.querySelectorAll("[data-am]").forEach(b=>b.onclick=()=>{anCmpMode=b.dataset.am;renderCmp()});
   box.querySelectorAll("[data-aq]").forEach(b=>b.onclick=()=>{anCmpQ=+b.dataset.aq;renderCmp()});
   if(!an){
@@ -1515,7 +1523,7 @@ function renderTrendL(res,shown,inProg){
     `<div class="note" style="font-weight:700;margin-top:12px">人件費率・FL比率${st==="本店"?"（本店＋FishHack売上比）":""}</div>`+svg(H2,g2)+`<div class="legend">${lg(C.L,"人件費率")}${lg(C.F,"FL比率（人件費＋食材費）")}<span style="--c:${C.ok}">目標人件費率（点線）</span></div>`+
     `<div class="note" style="font-weight:700;margin-top:12px">営業利益</div>`+svg(H3,g3)+
     `<div class="al w" style="margin-top:8px">${sel?trendTipL(sel):"グラフの日をタップすると、その日の数字が出ます。"}</div>`+
-    `<p class="note">薄い色は勤務中の今日（人件費未確定）。「休」は定休日。定休日も固定費がかかるため営業利益は赤字になります。${st==="マルコ"?"マルコの人件費には本店から出向している2名分は入っていません。":""}${st!=="全社"?"固定費の店別：マルコ＝マルコ固定費の日割り、本店＝残り。":""}</p>`;
+    `<p class="note">薄い色は勤務中の今日（人件費未確定）。「休」は定休日。定休日も固定費がかかるため営業利益は赤字になります。${st==="マルコ"?"12/21以降の打刻は、その日に実際に働いた店（打刻で選んだ店）の人件費に入ります。月給の人は本店・マルコで働いた時間の割合で分けます。12/20以前は所属店で計算しています。":""}${st!=="全社"?"固定費の店別：マルコ＝マルコ固定費の日割り、本店＝残り。":""}</p>`;
 }
 function trendTipL(r){
   const dw=DOW[new Date(r.d).getDay()];

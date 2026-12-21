@@ -738,9 +738,9 @@ function numsHTML(){
   if(N.flags.L==='シフトなし')hints.push('この日のシフトが登録されていないため、人件費の見込みを出せません。');
   if(N.noMetrics)hints.push('代表が「日別人件費」を一度開くと、人件費・食材費・固定費の計算に必要な率が保存されます。');
   if(isH)hints.push('人件費・食材費・固定費・営業利益の率は、合計売上（本店＋FishHack）で割っています。FishHackの作業は本店の人件費に入っているためです。');
-  if(isH)hints.push('本店の人件費には、マルコに出向している2名分も入っています。');
+  hints.push('12/21以降の打刻は、その日に実際に働いた店（打刻で選んだ店）の人件費に入ります。月給の人は本店・マルコで働いた時間の割合で分けます。12/20以前は所属店で計算しています。');
   if(hints.length)h+='<div class="hint">'+hints.map(esc).join('<br>')+'</div>';
-  if(!isH)h+='<div class="hint" style="background:var(--crit-soft);color:var(--crit);font-weight:700">⚠ マルコの人件費には、本店から出向している2名分が入っていません（本店の人件費で計算しています）。実際のマルコの人件費・人件費率はこれより高く、営業利益はこれより低くなります。</div>';
+  if(!isH&&state.date&&state.date<'2026-12-21')h+='<div class="hint" style="background:var(--crit-soft);color:var(--crit);font-weight:700">⚠ 12/20以前は、本店から出向している人の人件費がマルコに入っていません（本店の人件費で計算しています）。</div>';
   h+='</div>';
   return h;
 }
