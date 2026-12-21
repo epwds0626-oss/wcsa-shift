@@ -475,35 +475,24 @@ async function load(){
 // ===== FishHackの売上（FishHackアプリの納品データから直接）【追加 R8.11.13】 =====
 // 計算は日別人件費（labor.html の loadFishHack）と同じ：伝票ごとに税率別に端数切り捨て。Excel取込分は除く
 var FH_DB='https://fishhack-74de3-default-rtdb.asia-southeast1.firebasedatabase.app';
+// 【R8.12.21】FishHackアプリが書き出す「日ごとの売上合計」（fishhack_daily）だけを読む。取引先や単価は読まない
 async function fetchFH(ds){
-  var q=FH_DB+'/fishhack/deliveries.json?orderBy='+encodeURIComponent('"date"')+'&equalTo='+encodeURIComponent('"'+ds+'"');
-  var data=null;
-  try{var r=await fetch(q);if(r.ok)data=await r.json()}catch(e){}
-  if(data==null){try{var r2=await fetch(FH_DB+'/fishhack/deliveries.json');if(r2.ok)data=await r2.json()}catch(e){}}   // 索引がない場合は全件から探す（日別人件費と同じ）
-  if(data==null)return null;
-  var net=0,gross=0,n=0,num=function(v){v=+v;return isNaN(v)?0:v};
-  Object.keys(data).forEach(function(k){var d=data[k];if(!d||d.source==='excel'||String(d.date)!==ds)return;
-    var nt=0,t8=0,t10=0;(d.items||[]).forEach(function(it){var t=it.total!=null?Math.floor(num(it.total)):Math.floor(num(it.qty)*num(it.price)-num(it.disc));nt+=t;if(+it.tax===8)t8+=t;else t10+=t});
-    net+=nt;gross+=nt+Math.floor(t8*0.08)+Math.floor(t10*0.10);n++});
-  return {net:net,gross:gross,n:n};
+  try{var r=await fetch(FH_DB+'/fishhack_daily/'+ds+'.json');if(!r.ok)return null;var v=await r.json();
+    return {net:+(v&&v.net)||0,gross:+(v&&v.gross)||0,n:+(v&&v.n)||0};}catch(e){return null}
 }
 
 // 即時反映：FishHackのデータベースを購読し、納品が入ったら数字の欄だけ描き直す（入力中の日報は消えない）
 var fhApp=null, fhRef=null;
-function sumFH(data,ds){var net=0,gross=0,n=0,num=function(v){v=+v;return isNaN(v)?0:v};
-  Object.keys(data||{}).forEach(function(k){var d=data[k];if(!d||d.source==='excel'||String(d.date)!==ds)return;
-    var nt=0,t8=0,t10=0;(d.items||[]).forEach(function(it){var t=it.total!=null?Math.floor(num(it.total)):Math.floor(num(it.qty)*num(it.price)-num(it.disc));nt+=t;if(+it.tax===8)t8+=t;else t10+=t});
-    net+=nt;gross+=nt+Math.floor(t8*0.08)+Math.floor(t10*0.10);n++});
-  return {net:net,gross:gross,n:n}}
+function sumFH(v){return {net:+(v&&v.net)||0,gross:+(v&&v.gross)||0,n:+(v&&v.n)||0}}
 function watchFH(ds){
   if(fhRef){try{fhRef.off()}catch(e){}fhRef=null}
   if(state.shop!=='enya'||typeof firebase==='undefined')return;
   try{
     if(!fhApp)fhApp=firebase.apps.filter(function(a){return a.name==='fishhack'})[0]||firebase.initializeApp({databaseURL:FH_DB},'fishhack');
-    fhRef=fhApp.database().ref('fishhack/deliveries').orderByChild('date').equalTo(ds);
+    fhRef=fhApp.database().ref('fishhack_daily/'+ds);
     fhRef.on('value',function(snap){
       if(state.view!=='write'||state.date!==ds||state.shop!=='enya'||!state.calcIn)return;
-      var v=sumFH(snap.val(),ds); var old=state.calcIn.fh;
+      var v=sumFH(snap.val()); var old=state.calcIn.fh;
       if(old&&old.net===v.net&&old.gross===v.gross&&old.n===v.n)return;
       state.calcIn.fh=v; state.nums=calcNums(state.calcIn);
       var box=$('numsBox'); if(box){box.innerHTML=numsHTML(); toast('FishHackの売上を更新しました');}

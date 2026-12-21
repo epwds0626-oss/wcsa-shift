@@ -697,13 +697,10 @@ let annualFY=null, annualBusy=false;
 function fyOf(d){d=d||new Date();return d.getMonth()+1>=10?d.getFullYear()+1:d.getFullYear()}
 async function fetchFishHackMonthly(fy){
   const out={};
-  try{const r=await fetch(`${FH_DB}/fishhack/deliveries.json`);if(!r.ok)throw 0;const data=await r.json()||{};
-    Object.values(data).forEach(d=>{
-      if(!d||!d.date)return;const k=String(d.date).slice(0,7).replace("-","/");
-      let net=0,t8=0,t10=0;(d.items||[]).forEach(it=>{const t=it.total!=null?Math.floor(num(it.total)):Math.floor(num(it.qty)*num(it.price)-num(it.disc));net+=t;if(+it.tax===8)t8+=t;else t10+=t});
-      const gross=net+Math.floor(t8*0.08)+Math.floor(t10*0.10);
-      out[k]=out[k]||{net:0,gross:0,byDay:{}};out[k].net+=net;out[k].gross+=gross;
-      if(d.source!=="excel"){const dd=String(d.date).replace(/-/g,"/");out[k].byDay[dd]=(out[k].byDay[dd]||0)+((cfg.tax||"税抜")==="税抜"?net:gross)}
+  try{const data=await fhDaily();
+    Object.keys(data).forEach(day=>{const v=data[day]||{};const k=day.slice(0,7).replace("-","/");
+      out[k]=out[k]||{net:0,gross:0,byDay:{}};out[k].net+=(+v.net||0)+(+v.xnet||0);out[k].gross+=(+v.gross||0)+(+v.xgross||0);
+      if(v.n){const dd=day.replace(/-/g,"/");out[k].byDay[dd]=(out[k].byDay[dd]||0)+(+((cfg.tax||"税抜")==="税抜"?v.net:v.gross)||0)}
     });
     return out;
   }catch(e){return null}
@@ -930,6 +927,13 @@ function compute(){
 function renderAll(){const em=document.getElementById("empty");em.hidden=true;em.querySelector("h2").textContent="まだデータがありません";document.getElementById("app").hidden=false;renderStaff();renderRates();renderCals();renderDaily()}
 
 const FH_DB="https://fishhack-74de3-default-rtdb.asia-southeast1.firebasedatabase.app";
+// 【R8.12.21】FishHackの売上は、FishHackアプリが書き出す「日ごとの売上合計」（fishhack_daily）だけを読む。
+//   日付キーは YYYY-MM-DD、値は {net:税抜, gross:税込, n:伝票数, xnet・xgross:Excel取込分}。a・z は YYYY/MM/DD でも可。
+async function fhDaily(a,z){
+  let q=`${FH_DB}/fishhack_daily.json`;
+  if(a&&z)q+=`?orderBy=${encodeURIComponent('"$key"')}&startAt=${encodeURIComponent('"'+a.replace(/\//g,"-")+'"')}&endAt=${encodeURIComponent('"'+z.replace(/\//g,"-")+'"')}`;
+  const r=await fetch(q);if(!r.ok)throw new Error("fishhack_daily "+r.status);return (await r.json())||{};
+}
 let fh={by:{},status:"未取得",n:0};
 function fhSales(d){const v=fh.by[d];if(!v)return 0;return (cfg.tax||"税抜")==="税抜"?v.net:v.gross}
 async function loadFishHack(){
@@ -937,17 +941,12 @@ async function loadFishHack(){
   fh.status="取得中…";renderFhStatus();
   const a=dates[0].replace(/\//g,"-"), z=dates[dates.length-1].replace(/\//g,"-");
   let data=null;
-  try{const r=await fetch(`${FH_DB}/fishhack/deliveries.json?orderBy=${encodeURIComponent('"date"')}&startAt=${encodeURIComponent('"'+a+'"')}&endAt=${encodeURIComponent('"'+z+'"')}`);if(r.ok)data=await r.json()}catch(e){}
-  if(!data){try{const r=await fetch(`${FH_DB}/fishhack/deliveries.json`);if(r.ok)data=await r.json()}catch(e){}}
+  try{data=await fhDaily(a,z)}catch(e){}
   if(!data){fh.status="取得できませんでした（通信を確認して再取得）";renderFhStatus();return}
   const by={};let n=0;
-  Object.values(data).forEach(d=>{
-    if(!d||!d.date||d.source==="excel")return;
-    const dd=String(d.date).replace(/-/g,"/");if(dd<dates[0]||dd>dates[dates.length-1])return;
-    // FishHackアプリの dTotal と同じ計算（伝票ごとに税率別に端数切り捨て）
-    let net=0,t8=0,t10=0;(d.items||[]).forEach(it=>{const t=it.total!=null?Math.floor(num(it.total)):Math.floor(num(it.qty)*num(it.price)-num(it.disc));net+=t;if(+it.tax===8)t8+=t;else t10+=t});
-    const gross=net+Math.floor(t8*0.08)+Math.floor(t10*0.10);
-    by[dd]=by[dd]||{net:0,gross:0,n:0};by[dd].net+=net;by[dd].gross+=gross;by[dd].n++;n++;
+  Object.keys(data).forEach(day=>{const v=data[day]||{};if(!v.n)return;
+    const dd=day.replace(/-/g,"/");if(dd<dates[0]||dd>dates[dates.length-1])return;
+    by[dd]={net:+v.net||0,gross:+v.gross||0,n:+v.n||0};n+=+v.n||0;
   });
   const now=new Date();fh={by,n,status:`${now.getHours()}:${String(now.getMinutes()).padStart(2,"0")} 取得・納品${n}件`};
   renderFhStatus();renderDaily();
@@ -961,11 +960,8 @@ async function loadFhMonths(){
   for(const ym of yms){
     const [y,m]=ym.split("/").map(Number), a=`${y}-${String(m).padStart(2,"0")}-01`, last=new Date(y,m,0).getDate(), z=`${y}-${String(m).padStart(2,"0")}-${last}`;
     try{
-      const r=await fetch(`${FH_DB}/fishhack/deliveries.json?orderBy=${encodeURIComponent('"date"')}&startAt=${encodeURIComponent('"'+a+'"')}&endAt=${encodeURIComponent('"'+z+'"')}`);
-      if(!r.ok)continue;const data=await r.json()||{};let net=0,gross=0;
-      Object.values(data).forEach(d=>{if(!d||!d.date||d.source==="excel")return;let n=0,t8=0,t10=0;
-        (d.items||[]).forEach(it=>{const t=it.total!=null?Math.floor(num(it.total)):Math.floor(num(it.qty)*num(it.price)-num(it.disc));n+=t;if(+it.tax===8)t8+=t;else t10+=t});
-        net+=n;gross+=n+Math.floor(t8*0.08)+Math.floor(t10*0.10)});
+      const data=await fhDaily(a,z);let net=0,gross=0;
+      Object.values(data).forEach(v=>{if(!v)return;net+=+v.net||0;gross+=+v.gross||0});
       fhMonth[ym]={net,gross};
     }catch(e){}
   }
@@ -1151,12 +1147,8 @@ function cmpYesterday(){return cmpBack(dstr(new Date()),1)}
 function cmpLastDay(){const t=dstr(new Date());return (salesOf(t,"本店")!=null||salesOf(t,"マルコ")!=null||fhSales(t)>0)?t:cmpYesterday()}
 let cmpLiveToday=false;   // 今日、まだ勤務中（退勤の打刻がない）の人がいる → 今日の人件費は未確定
 async function cmpLoadFh(a,z){
-  try{const A=a.replace(/\//g,"-"),Z=z.replace(/\//g,"-");
-    const r=await fetch(`${FH_DB}/fishhack/deliveries.json?orderBy=${encodeURIComponent('"date"')}&startAt=${encodeURIComponent('"'+A+'"')}&endAt=${encodeURIComponent('"'+Z+'"')}`);
-    if(!r.ok)throw 0;const data=await r.json()||{};const by={};
-    Object.values(data).forEach(d=>{if(!d||!d.date||d.source==="excel")return;const dd=String(d.date).replace(/-/g,"/");
-      let n=0,t8=0,t10=0;(d.items||[]).forEach(it=>{const t=it.total!=null?Math.floor(num(it.total)):Math.floor(num(it.qty)*num(it.price)-num(it.disc));n+=t;if(+it.tax===8)t8+=t;else t10+=t});
-      by[dd]=by[dd]||{net:0,gross:0};by[dd].net+=n;by[dd].gross+=n+Math.floor(t8*0.08)+Math.floor(t10*0.10)});
+  try{const data=await fhDaily(a,z);const by={};
+    Object.keys(data).forEach(day=>{const v=data[day]||{};if(!v.n)return;by[day.replace(/-/g,"/")]={net:+v.net||0,gross:+v.gross||0}});
     cmpFh=by;cmpFhErr=false;
   }catch(e){cmpFhErr=true}
   cmpFhRange=[a,z];

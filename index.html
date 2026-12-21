@@ -7410,17 +7410,11 @@ function laborCtxLoad() {
   if (LCTX.fh || LCTX.fhLoading || currentShop !== 0 || !adminUnlocked) return;
   LCTX.fhLoading = true;
   var t = new Date(), a = dKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 60)), z = dKey(t), tax = (LCTX.cfg && LCTX.cfg.tax) || '税抜';
-  fetch(FH_DB_URL + '/fishhack/deliveries.json?orderBy=' + encodeURIComponent('"date"') + '&startAt=' + encodeURIComponent('"' + a + '"') + '&endAt=' + encodeURIComponent('"' + z + '"'))
+  // FishHackアプリが書き出す「日ごとの売上合計」だけを読む（取引先や単価は読まない）【R8.12.21】
+  fetch(FH_DB_URL + '/fishhack_daily.json?orderBy=' + encodeURIComponent('"$key"') + '&startAt=' + encodeURIComponent('"' + a + '"') + '&endAt=' + encodeURIComponent('"' + z + '"'))
     .then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (data) {
       var by = {};
-      Object.keys(data || {}).forEach(function (id) {
-        var d = data[id]; if (!d || !d.date || d.source === 'excel') return;
-        // FishHackアプリ・日別人件費ページと同じ計算（伝票ごとに税率別に端数切り捨て）
-        var net = 0, t8 = 0, t10 = 0;
-        (d.items || []).forEach(function (it) { var v = it.total != null ? Math.floor(+it.total || 0) : Math.floor((+it.qty || 0) * (+it.price || 0) - (+it.disc || 0)); net += v; if (+it.tax === 8) t8 += v; else t10 += v; });
-        var k = String(d.date).replace(/\//g, '-');
-        by[k] = (by[k] || 0) + (tax === '税抜' ? net : net + Math.floor(t8 * 0.08) + Math.floor(t10 * 0.10));
-      });
+      Object.keys(data || {}).forEach(function (k) { var v = data[k] || {}; by[k] = +(tax === '税抜' ? v.net : v.gross) || 0; });
       LCTX.fh = by; LCTX.fhLoading = false; if (document.getElementById('adminCalGrid')) renderAdminCal();
     }).catch(function () { LCTX.fh = {}; LCTX.fhLoading = false; });
 }
