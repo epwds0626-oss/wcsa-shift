@@ -6721,8 +6721,13 @@ function rsvPdfLib(){
 }
 // 予約一覧PDFを読み取って、その日の予約（_pdf）にする。読み取ったPDFは消す
 function rsvReadPdf(date, v){
-  if (!v || !v.b64 || RSV.pdfBusy[date]) return;
+  if (!v || !v.b64) return;
+  RSV.pend = RSV.pend || {};
+  RSV.pend[date] = v;                       // 読み取り中に新しいPDFが届いたら、終わってから読む
+  if (RSV.pdfBusy[date]) return;
   RSV.pdfBusy[date] = true;
+  // 読み取ったPDFだけを消す（読み取り中に届いた新しいPDFは消さない）
+  var dropRaw = function(){ return db.ref('reservations_pdf/enya/' + date).transaction(function(cur){ return cur && cur.at === v.at ? null : cur; }); };
   rsvPdfLib().then(function(lib){
     var bin = atob(v.b64), u8 = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
@@ -6738,11 +6743,14 @@ function rsvReadPdf(date, v){
   }).then(function(all){
     var list = rsvFromPdfItems([].concat.apply([], all));
     var cur = ((RSV.d.enya || {})[date] || {})._pdf;
-    if (cur && (cur.at || 0) > (v.at || 0)) return db.ref('reservations_pdf/enya/' + date).remove();   // もっと新しいPDFで読み取り済み
-    return db.ref('reservations/enya/' + date + '/_pdf').set({ at: v.at || Date.now(), list: list })
-      .then(function(){ return db.ref('reservations_pdf/enya/' + date).remove(); });
+    if (cur && (cur.at || 0) >= (v.at || 0)) return dropRaw();   // 同じか新しいPDFで読み取り済み
+    return db.ref('reservations/enya/' + date + '/_pdf').set({ at: v.at || Date.now(), list: list }).then(dropRaw);
   }).catch(function(e){ console.warn('予約一覧PDFの読み取りに失敗', date, e); })
-    .then(function(){ RSV.pdfBusy[date] = false; });
+    .then(function(){
+      RSV.pdfBusy[date] = false;
+      var nx = RSV.pend[date];
+      if (nx && nx.at !== v.at) rsvReadPdf(date, nx); else delete RSV.pend[date];
+    });
 }
 // その日の予約の一覧（時間順）
 function rsvList(date){
