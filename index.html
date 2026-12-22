@@ -6657,6 +6657,8 @@ function rsvLoad(){
   db.ref('reservations/' + sk).orderByKey().startAt(dKey(new Date(Date.now() - 45 * 864e5))).on('value', function(sn){
     RSV.d[sk] = sn.val() || {};
     acalRefreshStaff();
+    if (document.getElementById('adminCalGrid') && rsvShop() === sk) renderAdminCal();
+    var am = document.getElementById('adminModal'); if (am && am.classList.contains('open')) renderAdminDayInfo();
   });
   if (sk === 'enya') db.ref('reservations_pdf/enya').on('value', function(sn){
     var v = sn.val() || {};
@@ -6811,6 +6813,7 @@ function renderAdminDayInfo(){
   if (ww && ww.c != null) h += '<div class="adi-cmp">' + wxLine(wk >= tdy ? '<b>予報</b> ' : '<b>実際</b> ', dt) + '</div>';
   else h += '<div class="muted" style="font-size:13px">' + (wk > dKey(new Date(Date.now() + 15*864e5)) ? '予報は16日先まで出ます' : '天気データを読み込み中…') + '</div>';
   if (wk < tdy && wf) h += '<div class="adi-cmp"><b>前日までの予報</b> ' + wxIcon(wf.c) + ' ' + wxName(wf.c) + ' ' + wxTemp(wf) + '・降水 ' + (wf.p != null ? wf.p : '–') + 'mm</div>';
+  h += rsvDayHTML(key);   // 予約（Gmailの予約メールから）
   h += '<div class="sec-label">📈 前月・前年の同じ曜日</div>';
   h += row('前月', new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 28)) + row('前年', new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 364));
   h += '<div class="sec-label">🎌 この日のイベント</div>';
@@ -6888,7 +6891,7 @@ function wxLine(lb, d){
   return lb + wxIcon(w.c) + ' ' + wxName(w.c) + ' ' + wxTemp(w) + '・降水 ' + (w.p != null ? w.p : '–') + 'mm';
 }
 function renderAdminCal() {
-  acalLoad();
+  acalLoad(); rsvLoad();
   wxLoad(S.adminDate.getFullYear(), S.adminDate.getMonth());
   var yr = S.adminDate.getFullYear(), mo = S.adminDate.getMonth();
   document.getElementById('adminMonthDisp').textContent = yr + '年 ' + (mo+1) + '月';
@@ -6925,7 +6928,7 @@ function renderAdminCal() {
     var ds = dayStatusOf(key);
     if (ds === 'closed') statusBadge = '<div style="font-size:12px;color:var(--accent3)">休業</div>';
     else if (ds === 'lunch') statusBadge = '<div style="font-size:12px;color:var(--accent)">昼のみ</div>';
-    cell.innerHTML = '<div class="acal-num">' + d + '</div>' + badge + statusBadge + laborCellHTML(key, dt) + acalCellExtra(dt);
+    cell.innerHTML = '<div class="acal-num">' + d + '</div>' + badge + statusBadge + laborCellHTML(key, dt) + rsvCell(key) + acalCellExtra(dt);
     (function(date, k){ cell.onclick = function(){ openAdminModal(date); }; })(dt, key);
     grid.appendChild(cell);
   }
