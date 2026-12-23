@@ -5,6 +5,8 @@
 // ・下の入力欄で質問すると答える。
 //     答え方は2通り。(1) この中の知識（KNOW）から探す。どの端末でも動く。
 //                     (2) この端末に Gemini のキーが入っていれば、AIが知識と画面の文字を読んで答える。
+//     AIが混んでいる時は、自動で聞き直し、それでもだめなら別のモデルに替える（AI_BACKUP）。
+// ・マニュアル（manual.html）の手順は、質問された時に今の内容を読んで答える。ここに書き写さなくてよい。
 //     キーは仕入帳の読み取り設定と同じ物（shiire_gemini_key）を使う。キーは端末の中だけに保存される。
 // ・知識を足す時は、下の KNOW に1行ずつ足す。k＝探す言葉、a＝答え、go＝「開く」ボタンで開くタブ。
 // ・スタッフも外部の人も読めるので、売上・原価・人件費などの社内の数字や、人の名前は書かない。
@@ -15,6 +17,7 @@
   var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
   var W = 112, H = 132;
   var KEY_MIN = 'wcsa_coach_min', KEY_AI = 'shiire_gemini_key', KEY_MODEL = 'shiire_gemini_model', DEF_MODEL = 'gemini-3.6-flash';
+  var AI_BACKUP = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];  // 混んでいる時に使う控え
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
 
@@ -97,7 +100,8 @@
     '.cm-k{align-self:flex-start;background:#f1f3f2;border-top-left-radius:4px}.cm-u{align-self:flex-end;background:#1d1d1f;color:#fff;border-top-right-radius:4px}' +
     '.cm-k .t{display:block;font-size:11px;font-weight:900;color:#c4213a}.cm-k .i{display:block;font-size:15px;font-weight:900;line-height:1.4;margin:2px 0}' +
     '.cm-k .s{display:block;font-size:12px;color:#5a6660;margin-top:4px}' +
-    '.cm-k button{margin:6px 6px 0 0;min-height:32px;padding:0 12px;border-radius:99px;border:1.5px solid #1d1d1f;background:#fff;font:700 12px inherit;cursor:pointer}' +
+    '.cm-k .st{display:block;border-top:1px solid #dde1df;padding:5px 0;margin-top:4px}.cm-k .st b{display:block;font-size:12px;color:#2e7d43}.cm-k .st em{display:block;font-style:normal;font-size:12px;color:#a3322f}' +
+    '.cm-k button{color:#1d1d1f;margin:6px 6px 0 0;min-height:32px;padding:0 12px;border-radius:99px;border:1.5px solid #1d1d1f;background:#fff;font:700 12px inherit;cursor:pointer}' +
     '#coach-chips{flex:none;display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}' +
     '#coach-chips button{flex:none;min-height:32px;padding:0 11px;border-radius:99px;border:1px solid #cfd3d1;background:#fff;font:700 12px inherit;cursor:pointer;color:#1d1d1f}' +
     '#coach-f{display:flex;gap:6px;padding:8px;border-top:1px solid #e6e6ea}' +
@@ -169,6 +173,112 @@
       '<button type="button" data-c="idea">次の企画</button><button type="button" data-go="hint">ヒント帳で読む</button>';
   }
 
+  // ---------- マニュアル（manual.html の中身を読む） ----------
+  // 編集した内容は Firebase の manualv2、元の内容と現場ルールは manual.html にある。質問された時に1回だけ読む。
+  var MAN = null, manP = null;
+  var SECN = { hall: 'ホール', kitchen: 'キッチン', ops: 'オペレ' };
+  function wait(p, ms) { return Promise.race([p, new Promise(function (ok, ng) { setTimeout(function () { ng(new Error('時間切れ')); }, ms); })]); }
+  function clean(t) { return String(t == null ? '' : t).replace(/（(例|仮)[：）][^（）]*様[^（）]*）/g, '').replace(/^（仮）/, '').replace(/[、／]?[^、。／\n]*原価[約￥]?[0-9０-９][^、。／\n]*/g, '').replace(/[^。]*0626[^。]*。/g, '').trim(); }
+  function loadManual() {
+    if (MAN) return Promise.resolve(MAN);
+    if (manP) return manP;
+    var base = wait(fetch('manual.html').then(function (r) { if (!r.ok) throw r.status; return r.text(); }), 20000).then(function (t) {
+      function cut(a, b) { var i = t.indexOf(a), j = t.indexOf(b, i); if (i < 0 || j < 0) throw new Error('マニュアルの形が変わりました'); return t.slice(i, j); }
+      return new Function(cut('var DEFAULTS={', 'var state={') + '\n' + cut('var RULES=[', 'function renderRules') + '\nreturn {d:DEFAULTS,r:RULES};')();
+    }).catch(function () { return { d: {}, r: [] }; });
+    var fb = [];
+    ['enya', 'marco'].forEach(function (sh) { ['hall', 'kitchen', 'ops'].forEach(function (sec) {
+      fb.push(wait(Promise.resolve().then(function () { return firebase.database().ref('manualv2/' + sh + '/' + sec).once('value'); }), 8000)
+        .then(function (x) { var v = x.val(); return { sh: sh, sec: sec, p: v && v.positions }; }).catch(function () { return { sh: sh, sec: sec }; }));
+    }); });
+    manP = Promise.all([base, Promise.all(fb)]).then(function (a) {
+      var out = [];
+      a[1].forEach(function (f) {
+        var arr = f.p || ((a[0].d[f.sh] || {})[f.sec]) || [];
+        (Array.isArray(arr) ? arr : Object.keys(arr).map(function (k) { return arr[k]; })).forEach(function (p, i) {
+          // 原価・防犯・常連様の話は、社内の情報なので新米くんは話さない
+          if (!p || !p.name || /未登録|原価|コスト/.test(p.name)) return;
+          out.push({ sh: f.sh, sec: f.sec, i: i, name: p.name, draft: /（仮）/.test(p.note || ''), note: clean(p.note),
+            tl: (p.timeline || []).filter(Boolean).map(function (t) { return { time: t.time || '', task: clean(t.task), caution: clean(t.caution), limit: clean(t.limit) }; }),
+            man: (p.manual || []).filter(function (m) { return m && !/常連|防犯|原価/.test(m.h || ''); }).map(function (m) { return { h: m.h || '', body: clean(m.body) }; }) });
+        });
+      });
+      a[0].r.forEach(function (x) { out.push({ sh: '', sec: 'rules', name: '現場ルール ' + x.t, note: '', tl: [], man: [{ h: x.t, body: x.items.map(function (it) { return '・' + it[0]; }).join('\n') }] }); });
+      manP = null; if (out.length) MAN = out;
+      return out;
+    });
+    return manP;
+  }
+  var ALIAS = [[/刺し場/g, '刺場'], [/揚げ場/g, '揚場'], [/煮焼き場/g, '煮焼場'], [/フロア|接客/g, 'ホール'], [/厨房/g, 'キッチン'], [/クローズ|閉め作業/g, '閉店作業'], [/揚げ方/g, '揚げ方 '], [/ケーキ持ち込み|ドリンク持ち込み/g, '持ち込み']];
+  function words(q) {
+    ALIAS.forEach(function (a) { q = q.replace(a[0], a[1]); });
+    q = q.replace(/本店|えんやどっと丸|パスタのマルコ|マルコ|マニュアル|手順|教えて|おしえて|ください|下さい|について|とは|やり方|仕方|しかた|方法|どうやって|どうする|どう|何|なに|ルール|知りたい|見せて|仕事|内容|流れ|大事|対応|確認/g, ' ');
+    return (q.match(/[一-龥々ァ-ヶーA-Za-z0-9０-９]+(?:[いえきしちりけせてべめれげ][一-龥々]+)*/g) || []).filter(function (w) { return w.length >= 2; });
+  }
+  var WANT = /マニュアル|手順|しかた|流れ|仕事|方法|[いえきけしせちてめりれ]方|対応/;  // 手順を聞いている言葉
+  function askShop(q) { return /マルコ/.test(q) ? 'marco' : /本店|えんや/.test(q) ? 'enya' : shopName() === 'マルコ' ? 'marco' : 'enya'; }
+  // 質問に合うマニュアルを、合う順に返す。strong＝名前や見出しに言葉がそのまま入っている
+  function findManual(q) {
+    var ws = words(q), sh = askShop(q), sec = /ホール|フロア|接客/.test(q) ? 'hall' : /キッチン|厨房/.test(q) ? 'kitchen' : '';
+    var want = WANT.test(q), res = [];
+    (MAN || []).forEach(function (p) {
+      if (p.sh && p.sh !== sh) return;
+      var sc = 0, strong = false, best = null, bs = 0;
+      ws.forEach(function (w) {
+        if (p.name.indexOf(w) >= 0) { sc += 6 + w.length; if (w.length >= 3 || p.name === w || want) strong = true; }
+        p.man.forEach(function (m) { var s = m.h.indexOf(w) >= 0 ? 5 + w.length : m.body.indexOf(w) >= 0 ? 1 : 0; if (s > bs) { bs = s; best = m; } if (s > 1 && (w.length >= 3 || want)) strong = true; });
+        if (p.tl.some(function (t) { return (t.task + t.caution).indexOf(w) >= 0; })) sc += 1.5;
+      });
+      sc += bs;
+      if (sec && p.sec === sec && (want || sc)) { sc += 3; if (want) strong = true; }
+      if (sc > 0 && p.sec === 'rules') sc += 0.6;  // 同じくらいなら現場ルールを先に
+      if (sc > 0) res.push({ p: p, sc: sc, strong: strong, m: bs > 1 ? best : null });
+    });
+    return res.sort(function (a, b) { return (b.strong - a.strong) || (b.sc - a.sc); });
+  }
+  function manTitle(p) { return (p.sh ? (p.sh === 'marco' ? 'マルコ' : '本店') + '・' + SECN[p.sec] + '「' : '「') + p.name + '」'; }
+  function manHTML(p, only) {
+    var h = '<span class="t">' + esc(p.sh ? 'マニュアル' : '本店・マルコ共通') + '</span><span class="i">' + esc(manTitle(p)) + '</span>';
+    if (p.draft) h += '<span class="s">この内容は、まだ仮のものです。店長に確かめてください。</span>';
+    if (only) h += '<b>' + esc(only.h) + '</b>\n' + esc(only.body);
+    else {
+      if (p.note) h += esc(p.note) + '\n';
+      h += p.tl.map(function (t) { return '<span class="st"><b>' + esc(t.time) + '</b>' + esc(t.task) + (t.caution ? '<em>注意：' + esc(t.caution) + '</em>' : '') + (t.limit ? '<em>目安：' + esc(t.limit) + '</em>' : '') + '</span>'; }).join('');
+      if (!p.tl.length) h += p.man.map(function (m) { return '<span class="st"><b>' + esc(m.h) + '</b>' + esc(m.body) + '</span>'; }).join('');
+    }
+    var k = MAN.indexOf(p);
+    if (only && (p.tl.length || p.man.length > 1)) h += '<button type="button" data-man="' + k + '">全体の流れ</button>';
+    if (!only && p.tl.length) h += p.man.slice(0, 6).map(function (m) { return '<button type="button" data-man="' + k + '" data-h="' + esc(m.h) + '">' + esc(m.h) + '</button>'; }).join('');
+    return h + '<button type="button" data-open="' + k + '">マニュアルで見る</button>';
+  }
+  function manAnswer(q, r) {
+    var p = r[0].p, want = !r[0].m || /マニュアル|流れ|仕事/.test(q);
+    var more = r.slice(1).filter(function (x) { return x.strong && x.p.sec !== 'rules'; }).slice(0, 5).map(function (x) { return '<button type="button" data-man="' + MAN.indexOf(x.p) + '">' + esc(x.p.name) + '</button>'; }).join('');
+    return manHTML(p, want ? null : r[0].m) + (more ? '<span class="s">ほかに合いそうなページ</span>' + more : '');
+  }
+  function manText(q) {  // AIに渡すマニュアルの文字
+    var t = '';
+    findManual(q).slice(0, 6).some(function (x) {
+      var p = x.p, a = '■' + manTitle(p) + (p.draft ? '（仮の内容）' : '') + '\n' + p.note + '\n' + p.tl.map(function (y) { return y.time + '：' + y.task + (y.caution ? '（注意：' + y.caution + '）' : '') + (y.limit ? '（目安：' + y.limit + '）' : ''); }).join('\n') + '\n' + p.man.map(function (m) { return '【' + m.h + '】' + m.body; }).join('\n') + '\n';
+      if (t.length + a.length > 12000) return true;
+      t += a; return false;
+    });
+    return t;
+  }
+  function openManual(p) {
+    openTab('manual'); var n = 0;
+    var iv = setInterval(function () {
+      var f = document.getElementById('manual-frame'), w = f && f.contentWindow; n++;
+      try {
+        if (w && w.setSec && w.state && w.document.readyState === 'complete') {
+          clearInterval(iv); if (p.sh) w.setShop(p.sh); w.setSec(p.sec);
+          if (p.sec !== 'rules') setTimeout(function () { try { var i = w.curList().map(function (x) { return x.name; }).indexOf(p.name); if (i >= 0) w.openPos(i); } catch (e) {} }, 700);
+        }
+      } catch (e) { clearInterval(iv); }
+      if (n > 60) clearInterval(iv);
+    }, 250);
+  }
+
   // ---------- 会話 ----------
   var hist = [];  // AIに渡す直近の会話
   function say(html, who) {
@@ -176,8 +286,9 @@
     if (who === 'u') d.textContent = html; else d.innerHTML = html;
     log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
   }
+  function showTop(d) { log.scrollTop = Math.max(0, d.offsetTop - log.offsetTop - 8); }  // 長い答えは、頭から読めるようにする
   function setChips(m) {
-    var c = ['この画面の使い方', '今日の企画', '大事なルールは？', '営業時間は？'];
+    var c = ['この画面の使い方', 'ホールのマニュアル', '今日の企画', '大事なルールは？', '営業時間は？'];
     if (m === 'challenge') c.splice(1, 0, 'CSVの取り込み方');
     if (m === 'chosa') c.splice(1, 0, '研修費のルール');
     chips.innerHTML = c.map(function (t) { return '<button type="button">' + esc(t) + '</button>'; }).join('');
@@ -188,12 +299,20 @@
   }
 
   function localAnswer(q) {
+    var man = findManual(q), wantMan = WANT.test(q);
+    // 社内の数字は答えない
+    if (/原価|人件費|利益|給料|時給|売上|売り上げ/.test(q) && !/CSV|取り?込|チャレンジ/.test(q)) return '売上や原価などの社内の数字は、ぼくからはお答えできません。店長か社長に聞いてみてください。';
+    if (man.length && man[0].strong) {
+      var full = words(q).some(function (w) { return w.length >= 4 && KNOW.every(function (x) { return x.k.every(function (k) { return k !== w; }); }) && (man[0].p.name.indexOf(w) >= 0 || (man[0].m && man[0].m.h.indexOf(w) >= 0)); });
+      if (wantMan || full) return manAnswer(q, man);
+    }
     var best = null, bs = 0, s = q.replace(/\s/g, '');
     KNOW.forEach(function (x) {
       var sc = 0; x.k.forEach(function (k) { if (s.indexOf(k.replace(/\s/g, '')) >= 0) sc += /^(本店|マルコ)$/.test(k) ? 0.5 : k.length; });  // 店名だけの一致は軽く数える
       if (sc > bs) { bs = sc; best = x; }
     });
     if (!best) {
+      if (man.length && words(q).length) return manAnswer(q, man);
       var hit = (news || []).filter(function (x) { return [x.idea, x.title, x.hint].join(' ').indexOf(s) >= 0 && s.length >= 2; })[0];
       if (hit) return '<span class="i">「' + esc(hit.idea) + '」</span>' + esc(hit.hint) + '<button type="button" data-go="hint">ヒント帳で読む</button>';
       return null;
@@ -202,28 +321,52 @@
     return esc(best.a) + (best.go ? '<button type="button" data-go="' + best.go + '">「' + esc(t) + '」を開く</button>' : '');
   }
 
-  function aiAnswer(q, m) {
+  function aiAnswer(q, m, note) {
     var key = store(KEY_AI), model = store(KEY_MODEL) || DEF_MODEL;
     var a = ideas().slice(0, 6).map(function (x) { return '・' + x.idea + '：' + x.hint; }).join('\n');
     var sys = 'あなたは飲食店の社内アプリ「WCSA」に住むキャラクター「' + NAME + '」です。新米だけど、会社とアプリのことは何でも知っています。\n' +
-      '話し方：明るく、ていねい。やさしい言葉で短い文。答えは3〜5文。最後に、次にできる行動を1つ。\n' +
-      '守ること：下の「知識」と「画面の文字」にあることを根拠に答える。わからない事は作らずに「わかりません。店長か社長に聞いてみてください」と言う。売上・原価・人件費などの社内の数字や、人の個人的なことは答えない。\n' +
+      '話し方：明るく、ていねい。やさしい言葉で短い文。答えは3〜5文。最後に、次にできる行動を1つ。手順やマニュアルを聞かれた時は、下の「マニュアル」の中身を、時間の順に1行ずつ書く（10行まで）。「マニュアルを見てください」だけで終わらせない。*や#の記号は使わない。\n' +
+      '守ること：下の「知識」「マニュアル」「画面の文字」にあることを根拠に答える。食い違う時は「現場ルール」と「知識」を優先する。わからない事は作らずに「わかりません。店長か社長に聞いてみてください」と言う。売上・原価・人件費などの社内の数字や、人の個人的なことは答えない。\n' +
       '今見ている店：' + shopName() + '。今の画面：' + ((TABS[m] || {}).n || m) + '。\n\n【知識】\n' + knowText() +
+      '\n\n【マニュアル（質問に近い所）】\n' + (manText(q) || '（なし）') +
       '\n\n【ヒント帳の今日の企画（' + shopName() + '）】\n' + a + '\n\n【アプリのタブ】\n' + Object.keys(TABS).map(function (k) { return TABS[k].n; }).join('、') +
       '\n\n【画面の文字】\n' + (screenText(m) || '（なし）');
-    var contents = hist.concat([{ role: 'user', parts: [{ text: q }] }]);
-    return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: { temperature: 0.4, maxOutputTokens: 600 } })
-    }).then(function (r) {
-      return r.json().then(function (j) {
-        if (!r.ok) throw new Error((j && j.error && j.error.message) || ('エラー ' + r.status));
-        var t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(function (p) { return p.text || ''; }).join('').trim();
-        if (!t) throw new Error('答えが空でした');
-        hist.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text: t }] }); hist = hist.slice(-8);
-        return t;
+    var body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: hist.concat([{ role: 'user', parts: [{ text: q }] }]), generationConfig: { temperature: 0.4, maxOutputTokens: 4000 } });
+    var tries = [model, model].concat(AI_BACKUP.filter(function (x) { return x !== model; })), n = 0;
+    function once(md) {
+      var ac = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ac) ac.abort(); }, 25000);
+      return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(md) + ':generateContent', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: body, signal: ac ? ac.signal : undefined
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          clearTimeout(tm);
+          if (!r.ok) { var e = new Error((j && j.error && j.error.message) || ('エラー ' + r.status)); e.code = r.status; throw e; }
+          var t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
+          if (!t) throw new Error('答えが空でした');
+          return t;
+        });
+      }, function (e) { clearTimeout(tm); throw e; });
+    }
+    function go() {
+      return once(tries[n]).catch(function (e) {
+        // 400・401・403 はキーや設定の問題なので、聞き直しても直らない
+        if (/^(400|401|403)$/.test(e.code) || ++n >= tries.length) throw e;
+        if (note) note();
+        return new Promise(function (ok) { setTimeout(ok, n === 1 ? 1500 : 300); }).then(go);
       });
+    }
+    return go().then(function (t) {
+      hist.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text: t }] }); hist = hist.slice(-8);
+      return t;
     });
+  }
+  function aiError(e) {
+    var c = e && e.code;
+    if (window.console) console.warn('新米くんのAI:', c || '', e && e.message);
+    if (/^(400|401|403)$/.test(c)) return 'AIのキーが使えませんでした。右上の⚙で、キーを確かめてください。';
+    if (c === 429) return 'AIを使える回数の上限になりました。時間をおくと、また使えます。';
+    if (c >= 500) return 'GoogleのAIが混み合っています。今は、登録してある内容から答えました。';
+    return 'AIにつながりませんでした。今は、登録してある内容から答えました。';
   }
 
   function ask(q) {
@@ -234,12 +377,17 @@
     if (/企画|ヒント|アイデア|アイディア/.test(q) && q.length < 12) { loadNews().then(function () { say(ideaMsg(0) || 'ヒント帳の企画は、まだありません。'); }); return; }
     if (store(KEY_AI)) {
       var w = say('<span class="cm-dots">考えています…</span>');
-      loadNews().then(function () { return aiAnswer(q, m); }).then(function (t) { w.textContent = t; log.scrollTop = log.scrollHeight; })
-        .catch(function (e) { var l = localAnswer(q); w.innerHTML = (l || 'ごめんなさい、今は答えられませんでした。') + '<span class="s">（AIにつながりませんでした：' + esc(e.message || e) + '）</span>'; });
+      Promise.all([loadNews(), loadManual()]).then(function () { return aiAnswer(q, m, function () { w.innerHTML = '<span class="cm-dots">混み合っています。もう一度聞いています…</span>'; }); }).then(function (t) {
+        w.textContent = t;
+        var f = findManual(q)[0]; if (f && f.strong) w.insertAdjacentHTML('beforeend', '<br><button type="button" data-open="' + MAN.indexOf(f.p) + '">マニュアルで見る</button>');
+        w.scrollIntoView({ block: 'nearest' }); })
+        .catch(function (e) { var l = localAnswer(q); w.innerHTML = (l || 'ごめんなさい、今は答えられませんでした。') + '<span class="s">' + esc(aiError(e)) + '</span>'; showTop(w); });
       return;
     }
-    loadNews().then(function () {
-      say(localAnswer(q) || 'ごめんなさい、それはまだ勉強中です。店長か社長に聞いてみてください。<span class="s">この端末にAIのキーを入れると、もっと何でも答えられます（右上の⚙）。</span>');
+    var w2 = say('<span class="cm-dots">調べています…</span>');
+    Promise.all([loadNews(), loadManual()]).then(function () {
+      w2.innerHTML = (localAnswer(q) || 'ごめんなさい、それはまだ勉強中です。店長か社長に聞いてみてください。<span class="s">この端末にAIのキーを入れると、もっと何でも答えられます（右上の⚙）。</span>');
+      showTop(w2);
     });
   }
 
@@ -269,7 +417,10 @@
   pan.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     var c = b.getAttribute('data-c'), g = b.getAttribute('data-go');
-    if (g) openTab(g);
+    var mk = b.getAttribute('data-man'), ok = b.getAttribute('data-open');
+    if (mk !== null) { var mp = MAN[+mk], mh = b.getAttribute('data-h'); showTop(say(manHTML(mp, mh ? mp.man.filter(function (x) { return x.h === mh; })[0] : null))); }
+    else if (ok !== null) openManual(MAN[+ok]);
+    else if (g) openTab(g);
     else if (c === 'close') closePan();
     else if (c === 'idea') { bow(); say(ideaMsg(1)); }
     else if (c === 'set') aiSettings();
