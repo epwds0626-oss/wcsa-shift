@@ -1,5 +1,6 @@
-// ===== 新米くん（会社のことを何でも知っている立体のキャラクター）【R8.12.23 追加】 =====
-// ・看板ステッカー「Thank you」のキャラクターを three.js の立体で描く。胸に若葉マーク。
+// ===== 新米くん（会社のことを何でも知っているキャラクター）【R8.12.23 追加】 =====
+// ・「米つぶ」の新米くん（R8.12.24 デザイン変更）。絵はSVG、動きはCSS。mood('think') のように呼ぶと表情と動きが替わる。
+//     idle ふだん／look きょろきょろ／sleep うとうと／greet あいさつ／think 考え中／idea ひらめいた／oops しまった
 // ・ホーム画面とシフト画面では右下に全身で立つ。ほかのタブでは右下の丸いボタンになる。
 // ・タップすると、おじぎをして「今いる画面の使い方」と「ヒント帳の今日の企画」を教える。
 // ・下の入力欄で質問すると答える。
@@ -16,7 +17,6 @@
 (function () {
   'use strict';
   var NAME = '新米くん';
-  var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
   var W = 112, H = 132;
   var KEY_MIN = 'wcsa_coach_min', KEY_AI = 'shiire_gemini_key', KEY_MODEL = 'shiire_gemini_model', DEF_MODEL = 'gemini-3.6-flash';
   var AI_BACKUP = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];  // 混んでいる時に使う控え
@@ -86,11 +86,32 @@
   var css = '' +
     '#coach{position:fixed;right:10px;bottom:12px;z-index:350;display:none;font-family:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;-webkit-tap-highlight-color:transparent}' +
     '#coach.on{display:block}' +
-    '#coach-cv{display:block;width:' + W + 'px;height:' + H + 'px;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.25))}' +
-    '#coach{pointer-events:none}#coach-hit{position:absolute;right:22px;bottom:6px;width:62px;height:' + (H - 14) + 'px;pointer-events:auto;cursor:pointer;border-radius:30px}' +
+    '#coach-cv{display:block;margin-bottom:13px;width:' + W + 'px;height:' + H + 'px;pointer-events:none;overflow:visible;filter:drop-shadow(0 4px 5px rgba(0,0,0,.22))}' +
+    // 新米くんの部品。表情は f- と a-（腕）を、気分（data-mood）ごとに1つだけ見せる
+    '.km g,.km path,.km ellipse{transform-box:view-box}.km .v{display:none}' +
+    '[data-mood=idle] .m-idle,[data-mood=look] .m-look,[data-mood=sleep] .m-sleep,[data-mood=greet] .m-greet,[data-mood=think] .m-think,[data-mood=idea] .m-idea,[data-mood=oops] .m-oops{display:inline}' +
+    '.k-all{transform-origin:200px 415px}.k-body{transform-origin:200px 400px}.k-leaf{transform-origin:198px 94px;transform:rotate(14deg);transition:transform .25s}.k-eye{transform-origin:200px 212px}.k-arm{transform-origin:312px 256px}.k-legL{transform-origin:160px 380px}.k-legR{transform-origin:240px 380px}' +
+    '[data-mood=idea] .k-leaf{transform:rotate(0)}[data-mood=oops] .k-leaf{transform:rotate(68deg)}[data-mood=sleep] .k-leaf{transform:rotate(48deg)}' +
+    '@media (prefers-reduced-motion:no-preference){' +
+      '.k-body{animation:k-breathe 2.8s ease-in-out infinite}.k-leaf{animation:k-sway 3.4s ease-in-out infinite}.k-eye{animation:k-blink 4.6s infinite}' +
+      '[data-mood=look] .k-look{animation:k-look 2.6s ease-in-out}[data-mood=look] .k-body{animation:k-lean 2.6s ease-in-out}' +
+      '[data-mood=sleep] .k-body{animation:k-nod 3.2s ease-in-out infinite}[data-mood=sleep] .k-leaf{animation:none}[data-mood=sleep] .k-z{animation:k-z 3.2s ease-in infinite}[data-mood=sleep] .k-z2{animation-delay:1.6s}' +
+      '[data-mood=greet] .k-all{animation:k-hop .5s ease-out 2}[data-mood=greet] .k-arm{animation:k-wave .36s ease-in-out infinite alternate}' +
+      '[data-mood=think] .k-body{animation:k-think 1.6s ease-in-out infinite}[data-mood=think] .k-leaf{animation:k-spin .7s ease-in-out infinite alternate}[data-mood=think] .k-dot{animation:k-dot 1.2s infinite}[data-mood=think] .k-d2{animation-delay:.2s}[data-mood=think] .k-d3{animation-delay:.4s}' +
+      '[data-mood=idea] .k-all{animation:k-jump .62s cubic-bezier(.3,0,.4,1) 2}[data-mood=idea] .k-leaf{animation:k-pop .5s ease-out}[data-mood=idea] .k-star{animation:k-star .7s ease-in-out infinite alternate}[data-mood=idea] .k-legL{animation:k-kick .31s ease-in-out 4 alternate}[data-mood=idea] .k-legR{animation:k-kick .31s ease-in-out 4 alternate-reverse}' +
+      '[data-mood=oops] .k-all{animation:k-shake .4s linear 3}[data-mood=oops] .k-leaf{animation:none}[data-mood=oops] .k-drop{animation:k-drop 1.4s ease-in infinite}' +
+    '}' +
+    '@keyframes k-breathe{50%{transform:scale(1.015,.975)}}@keyframes k-sway{0%,100%{transform:rotate(7deg)}50%{transform:rotate(21deg)}}@keyframes k-blink{0%,93%,97%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}' +
+    '@keyframes k-look{0%,100%{transform:none}20%,40%{transform:translateX(-20px)}60%,80%{transform:translateX(20px)}}@keyframes k-lean{0%,100%{transform:none}20%,40%{transform:rotate(-4deg)}60%,80%{transform:rotate(4deg)}}' +
+    '@keyframes k-nod{0%{transform:none}70%{transform:rotate(9deg) scale(1.01,.97)}78%{transform:rotate(-2deg)}100%{transform:none}}@keyframes k-z{0%{opacity:0;transform:translate(0,20px)}30%{opacity:1}100%{opacity:0;transform:translate(26px,-50px)}}' +
+    '@keyframes k-hop{0%,100%{transform:none}20%{transform:scale(1.06,.92)}55%{transform:translateY(-22px)}}@keyframes k-wave{from{transform:rotate(-14deg)}to{transform:rotate(16deg)}}' +
+    '@keyframes k-think{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}@keyframes k-spin{from{transform:rotate(-22deg)}to{transform:rotate(34deg)}}@keyframes k-dot{0%,60%,100%{transform:none;opacity:.35}30%{transform:translateY(-12px);opacity:1}}' +
+    '@keyframes k-jump{0%,100%{transform:none}18%{transform:scale(1.1,.86)}50%{transform:translateY(-52px) scale(.97,1.05)}84%{transform:scale(1.07,.91)}}@keyframes k-pop{0%{transform:rotate(14deg) scale(.6)}60%{transform:rotate(0) scale(1.35)}100%{transform:rotate(0) scale(1)}}@keyframes k-star{from{opacity:.35}to{opacity:1}}@keyframes k-kick{from{transform:rotate(0)}to{transform:rotate(12deg)}}' +
+    '@keyframes k-shake{0%,100%{transform:none}25%{transform:translateX(-9px) rotate(-2deg)}75%{transform:translateX(9px) rotate(2deg)}}@keyframes k-drop{0%{opacity:0;transform:translateY(-14px)}25%{opacity:1}100%{opacity:0;transform:translateY(60px)}}' +
+    '#coach{pointer-events:none}#coach-hit{position:absolute;right:22px;bottom:14px;width:62px;height:' + (H - 14) + 'px;pointer-events:auto;cursor:pointer;border-radius:30px}' +
     '#coach-name{position:absolute;right:6px;bottom:2px;background:#1d1d1f;color:#fff;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;pointer-events:none;letter-spacing:.05em}' +
-    '#coach-mini{position:fixed;right:10px;bottom:12px;z-index:450;display:none;width:50px;height:50px;border-radius:50%;border:2px solid #fff;background:#1d1d1f;color:#fff;font-size:22px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);padding:0}' +
-    '#coach-mini.on{display:block}#coach-mini small{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);white-space:nowrap;font:700 9px sans-serif;background:#2e9d4b;color:#fff;border-radius:99px;padding:1px 6px}' +
+    '#coach-mini{position:fixed;right:10px;bottom:12px;z-index:450;display:none;width:50px;height:50px;border-radius:50%;border:2px solid #fff;background:#cfe3b4;color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);padding:0}' +
+    '#coach-mini svg{display:block;width:100%;height:100%;border-radius:50%}#coach-mini.on{display:block}#coach-mini small{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);white-space:nowrap;font:700 9px sans-serif;background:#2e9d4b;color:#fff;border-radius:99px;padding:1px 6px}' +
     '#coach-pan{position:fixed;right:8px;z-index:460;width:min(340px,calc(100vw - 16px));max-height:min(70vh,560px);display:none;flex-direction:column;background:#fff;color:#1d1d1f;border:1px solid #e0e2e1;border-radius:20px;box-shadow:0 10px 34px rgba(0,0,0,.18);font:400 14px/1.65 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;overflow:hidden}' +
     '#coach-pan.on{display:flex;animation:coach-pop .26s cubic-bezier(.22,1,.36,1)}' +
     '#coach-pan header{position:static;height:auto;min-height:0;flex:none;flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;display:flex;align-items:center;gap:8px;padding:6px 6px 0 16px;border:0;box-shadow:none;background:#fff}' +
@@ -116,15 +137,55 @@
     '@media (prefers-reduced-motion:reduce){#coach-pan.on{animation:none}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
+  // ---------- 米つぶの新米くんの絵 ----------
+  function komeSVG(id, box, size) {
+    var K = '#2b2328';
+    function P(d, f, w, c) { return '<path d="' + d + '" fill="' + (f || 'none') + '" stroke="' + (c || K) + '" stroke-width="' + (w || 7) + '" stroke-linecap="round" stroke-linejoin="round"/>'; }
+    function E(x, y, a, b, f) { return '<ellipse cx="' + x + '" cy="' + y + '" rx="' + a + '" ry="' + b + '" fill="' + f + '"/>'; }
+    function g(c, h) { return '<g class="' + c + '">' + h + '</g>'; }
+    function star(x, y, r, f) { var k = r * .22; return '<path d="M' + x + ' ' + (y - r) + 'Q' + (x + k) + ' ' + (y - k) + ' ' + (x + r) + ' ' + y + 'Q' + (x + k) + ' ' + (y + k) + ' ' + x + ' ' + (y + r) + 'Q' + (x - k) + ' ' + (y + k) + ' ' + (x - r) + ' ' + y + 'Q' + (x - k) + ' ' + (y - k) + ' ' + x + ' ' + (y - r) + 'Z" fill="' + f + '"/>'; }
+    function eye(x, y, dx, dy) { return E(x + (dx || 0), y + (dy || 0), 12, 14, K) + E(x + (dx || 0) + 4, y + (dy || 0) - 5, 4, 4, '#fff'); }
+    function big(x, y) { return E(x, y, 21, 24, K) + star(x - 1, y - 2, 16, '#fff') + E(x + 9, y + 12, 3, 3, '#fff'); }
+    function arm(d) { return P(d, '', 20) + P(d, '', 8, '#fffdf5'); }
+    var B = 'M196 92C262 84 312 158 318 246C324 334 274 388 202 388C128 388 82 336 86 252C90 164 134 98 196 92Z';
+    var cheeks = E(126, 244, 17, 10, '#f7a08e') + E(276, 240, 17, 10, '#f7a08e');
+    var tongue = P('M180 236C186 246 196 246 200 238C204 246 216 246 220 236', '', 6) + P('M206 246C206 262 224 262 222 243Z', '#f08a86', 5);
+    var smile = P('M178 236C190 230 212 230 224 236C222 268 182 268 178 236Z', '#c4413f', 6);
+    var Ld = arm('M92 270C66 280 52 300 58 318'), Rd = arm('M312 262C340 268 352 288 344 306'), Lu = arm('M94 262C64 246 54 214 62 188'), Ru = arm('M310 254C340 240 350 208 344 180');
+    var leafA = P('M200 50C168 54 142 38 134 8C170 2 196 20 200 50Z', '#f4d13c') + P('M200 50C232 54 258 38 266 8C230 2 204 20 200 50Z', '#55b04a');
+    var leafB = P('M200 50C176 52 160 42 154 26C178 18 196 30 200 50Z', '#9cbf5a') + P('M200 50C222 50 238 42 246 24C222 16 204 30 200 50Z', '#7fa648');
+    var z = function (x, y, n) { return g('k-z k-z' + n, P('M' + x + ' ' + y + 'l26 0l-26 30l26 0', '', 8, '#5f7fa8')); };
+    return '<svg id="' + id + '" class="km" viewBox="' + box + '" ' + (size || '') + ' aria-hidden="true">' + g('k-all',
+      g('k-legL', P('M160 372L156 414', '', 24) + E(150, 418, 24, 13, K)) + g('k-legR', P('M240 372L244 414', '', 24) + E(250, 418, 24, 13, K)) +
+      g('k-body',
+        g('v m-idle m-look m-sleep', Ld + Rd) + g('v m-think', Ld) + g('v m-greet', Ld + g('k-arm', Ru)) + g('v m-idea', Lu + Ru) + g('v m-oops', Rd) +
+        g('k-leaf', P('M198 98C196 72 198 60 200 48', '', 9, '#3f8f3a') + g('v m-idle m-look m-greet m-think m-idea', leafA) + g('v m-sleep m-oops', leafB)) +
+        '<clipPath id="' + id + '-c"><path d="' + B + '"/></clipPath>' + P(B, '#fffdf5') +
+        '<g clip-path="url(#' + id + '-c)"><path d="M300 120C330 240 300 360 180 400L340 400L340 100Z" fill="#efe6cf"/><path d="M70 292C140 318 262 318 334 288L334 420L70 420Z" fill="#26332f"/>' + P('M70 292C140 318 262 318 334 288', '', 6) + P('M110 330l18 6M150 352l20 2M236 350l20-3M280 332l14-5M196 372l18 0', '', 5, '#4b5f57') + '</g>' + P(B) + P('M246 124C262 134 274 148 282 166', '', 6, '#d9ccac') +
+        '<g transform="translate(202 336) rotate(-5)"><rect x="-40" y="-17" width="80" height="34" rx="7" fill="#fff" stroke="' + K + '" stroke-width="5"/><text x="0" y="9" font-size="24" font-weight="900" text-anchor="middle" font-family="Hiragino Maru Gothic ProN,Hiragino Sans,Noto Sans CJK JP,sans-serif" fill="#c4213a">新米</text></g>' +
+        cheeks +
+        g('v m-idle', g('k-eye', eye(150, 214) + eye(250, 210)) + tongue) +
+        g('v m-look', g('k-look', g('k-eye', eye(150, 214) + eye(250, 210))) + E(202, 244, 8, 9, '#7a2b22')) +
+        g('v m-greet', P('M134 218C140 202 160 202 166 218M234 214C240 198 260 198 266 214') + smile) +
+        g('v m-think', eye(150, 208, 6, -6) + eye(250, 204, 6, -6) + P('M190 246L212 242', '', 6) + arm('M312 262C330 288 290 300 246 272')) +
+        g('v m-idea', big(152, 212) + big(250, 208) + smile) +
+        g('v m-sleep', P('M134 214C140 226 160 226 166 214M234 210C240 222 260 222 266 210') + E(204, 246, 9, 11, '#7a2b22')) +
+        g('v m-oops', P('M136 205L158 216L136 227M264 201L242 212L264 223') + P('M178 254C186 242 194 258 202 246C210 236 218 254 228 242', '', 6) + arm('M94 262C70 240 84 206 116 200'))) ) +
+      g('v m-idea', g('k-star', star(84, 60, 24, '#f4b400') + star(330, 84, 18, '#f4b400') + star(340, 30, 12, '#f4b400'))) +
+      g('v m-think', g('k-dot', E(322, 34, 11, 11, K)) + g('k-dot k-d2', E(354, 34, 11, 11, K)) + g('k-dot k-d3', E(386, 34, 11, 11, K))) +
+      g('v m-sleep', z(326, 96, 1) + z(334, 66, 2)) +
+      g('v m-oops', g('k-drop', P('M336 130C346 146 349 153 349 160A13 13 0 0 1 323 160C323 153 326 146 336 130Z', '#8fd0ee', 5))) + '</svg>';
+  }
+
   var box = document.createElement('div'); box.id = 'coach';
-  box.innerHTML = '<canvas id="coach-cv" width="' + W + '" height="' + H + '" aria-hidden="true"></canvas><div id="coach-hit" role="button" tabindex="0" aria-label="' + NAME + '。タップすると、ヒントを教えてくれます"></div><span id="coach-name">' + NAME + '</span>';
-  var mini = document.createElement('button'); mini.id = 'coach-mini'; mini.type = 'button'; mini.setAttribute('aria-label', NAME + 'に聞く'); mini.innerHTML = '🙇<small>' + NAME + '</small>';
+  box.innerHTML = komeSVG('coach-cv', '-10 -60 420 500') + '<div id="coach-hit" role="button" tabindex="0" aria-label="' + NAME + '。タップすると、ヒントを教えてくれます"></div><span id="coach-name">' + NAME + '</span>';
+  var mini = document.createElement('button'); mini.id = 'coach-mini'; mini.type = 'button'; mini.setAttribute('aria-label', NAME + 'に聞く'); mini.innerHTML = komeSVG('coach-ms', '64 100 276 276') + '<small>' + NAME + '</small>';
   var pan = document.createElement('section'); pan.id = 'coach-pan'; pan.setAttribute('aria-label', NAME);
   pan.innerHTML = '<header><b>' + NAME + '</b><button type="button" data-c="set" aria-label="設定">⋯</button><button type="button" data-c="close" aria-label="閉じる">×</button></header>' +
     '<div id="coach-log" aria-live="polite"></div><div id="coach-chips"></div>' +
     '<form id="coach-f"><input id="coach-q" type="text" enterkeyhint="send" placeholder="' + NAME + 'に聞いてみる" autocomplete="off"><button type="submit">聞く</button></form>';
   document.body.appendChild(box); document.body.appendChild(mini); document.body.appendChild(pan);
-  var cv = box.querySelector('#coach-cv'), hit = box.querySelector('#coach-hit'), log = pan.querySelector('#coach-log'), chips = pan.querySelector('#coach-chips'), qIn = pan.querySelector('#coach-q');
+  var hit = box.querySelector('#coach-hit'), log = pan.querySelector('#coach-log'), chips = pan.querySelector('#coach-chips'), qIn = pan.querySelector('#coach-q');
 
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function shopName() { return (typeof currentShop !== 'undefined' && currentShop === 1) ? 'マルコ' : '本店'; }
@@ -528,38 +589,38 @@
 
   function ask(q) {
     q = String(q || '').trim(); if (!q) return;
-    say(q, 'u'); bow();
+    say(q, 'u'); mood('idea', 1800);
     var m = curMode();
     if (/使い方|この画面|ここは|何ができ|書き方/.test(q)) {
       var q2 = q.replace(/ムスブ|むすぶ/g, 'Musubu').toLowerCase(), tk = Object.keys(TABS).filter(function (k) { return q2.indexOf(TABS[k].n.toLowerCase()) >= 0; })[0];
       if (tk || !/書き方/.test(q)) { say(tipMsg(tk || m) + (tk && tk !== m && TABS[tk].go ? '<br><button type="button" data-go="' + TABS[tk].go + '">「' + esc(TABS[tk].n) + '」を開く</button>' : '')); return; }
     }
     if (docKind(q) && !docWords(q).length && !/どこ|(^|[^こ])とは|やり方|方法/.test(q)) {
-      var w0 = say('<span class="cm-dots">読んでいます…</span>');
-      loadDocs().then(function () { w0.innerHTML = listAnswer(q); showTop(w0); }); return;
+      mood('think'); var w0 = say('<span class="cm-dots">読んでいます…</span>');
+      loadDocs().then(function () { w0.innerHTML = listAnswer(q); showTop(w0); mood('idea', 2600); }); return;
     }
     if (/企画|ヒント|アイデア|アイディア/.test(q) && q.length < 12) { loadNews().then(function () { say(ideaMsg(0) || 'ヒント帳の企画は、まだありません。'); }); return; }
     if (store(KEY_AI)) {
-      var w = say('<span class="cm-dots">考えています…</span>');
+      mood('think'); var w = say('<span class="cm-dots">考えています…</span>');
       Promise.all([loadNews(), loadManual(), loadDocs()]).then(function () { return aiAnswer(q, m, function () { w.innerHTML = '<span class="cm-dots">混み合っています。もう一度聞いています…</span>'; }); }).then(function (t) {
-        w.textContent = t;
+        w.textContent = t; mood(/わかりません|答えられません/.test(t) ? 'oops' : 'idea', 2600);
         var f = findManual(q)[0]; if (f && f.strong) w.insertAdjacentHTML('beforeend', '<br><button type="button" data-open="' + MAN.indexOf(f.p) + '">マニュアルで見る</button>');
         w.insertAdjacentHTML('beforeend', docMore(q));
         w.scrollIntoView({ block: 'nearest' }); })
-        .catch(function (e) { var l = localAnswer(q); w.innerHTML = (l || 'ごめんなさい、今は答えられませんでした。') + '<span class="s">' + esc(aiError(e)) + '</span>'; showTop(w); });
+        .catch(function (e) { var l = localAnswer(q); w.innerHTML = (l || 'ごめんなさい、今は答えられませんでした。') + '<span class="s">' + esc(l ? aiError(e) : aiError(e).replace(/今は、登録してある内容から答えました。/, '少し待って、もう一度聞いてみてください。')) + '</span>'; showTop(w); mood(l ? 'idea' : 'oops', 2600); });
       return;
     }
-    var w2 = say('<span class="cm-dots">調べています…</span>');
+    mood('think'); var w2 = say('<span class="cm-dots">調べています…</span>');
     Promise.all([loadNews(), loadManual(), loadDocs()]).then(function () {
       w2.innerHTML = (localAnswer(q) || 'ごめんなさい、それはまだ勉強中です。店長か社長に聞いてみてください。<span class="s">この端末にAIのキーを入れると、もっと何でも答えられます（右上の「⋯」）。</span>');
-      showTop(w2);
+      showTop(w2); mood(/まだ勉強中です|お答えできません/.test(w2.textContent) ? 'oops' : 'idea', 2600);
     });
   }
 
   // ---------- 開く・閉じる ----------
   function openPan() {
     var m = curMode();
-    pan.style.bottom = (m === 'home' || m === 'shift' || m === 'challenge') && !minimized && !no3d ? (H + 14) + 'px' : '72px';
+    pan.style.bottom = (m === 'home' || m === 'shift' || m === 'challenge') && !minimized ? (H + 30) + 'px' : '72px';
 fitPan();
     if (!pan.classList.contains('on')) {
       pan.classList.add('on');
@@ -586,7 +647,7 @@ fitPan();
     else if (b.hasAttribute('data-docopen')) openDoc(REG[+b.getAttribute('data-docopen')]);
     else if (g) openTab(g);
     else if (c === 'close') closePan();
-    else if (c === 'idea') { bow(); say(ideaMsg(1)); }
+    else if (c === 'idea') { mood('idea', 1800); say(ideaMsg(1)); }
     else if (c === 'set') aiSettings();
   });
   function aiSettings() {
@@ -607,144 +668,35 @@ fitPan();
 
   // ---------- いつ出すか ----------
   // ホーム・シフト・チャレンジでは全身。ほかのタブでは丸いボタンだけ。メニューを開いている間は隠す。
-  var visible = false, no3d = false;  // no3d：立体が使えない端末
   function place() {
     var m = curMode(), am = document.getElementById('all-menu'), menuOpen = am && am.classList.contains('open');
-    var big = !menuOpen && !minimized && !no3d && /^(home|shift|challenge)$/.test(m);
-    visible = big;
+    var big = !menuOpen && !minimized && /^(home|shift|challenge)$/.test(m);
     box.classList.toggle('on', big);
     mini.classList.toggle('on', !menuOpen && !big);
     if (menuOpen) closePan();
   }
   setInterval(place, 600);
 
-  // ---------- 立体のキャラクター ----------
-  var bowT = -1;
-  function bow() { if (!reduce) bowT = 0; }
-  function loadThree() {
-    if (window.THREE) return Promise.resolve(window.THREE);
-    return new Promise(function (ok, ng) { var s = document.createElement('script'); s.src = THREE_URL; s.onload = function () { ok(window.THREE); }; s.onerror = ng; document.head.appendChild(s); });
+  // ---------- 気分（表情と動き） ----------
+  var moodT = 0, lastTouch = Date.now(), nowMood = 'idle';
+  function mood(m, ms) {   // ms ミリ秒たったら、ふだんに戻る。0なら次に変えるまで続ける
+    clearTimeout(moodT); nowMood = m;
+    if (m !== 'look' && m !== 'sleep' && m !== 'idle') lastTouch = Date.now();
+    [box, mini].forEach(function (e) { e.setAttribute('data-mood', 'none'); void e.offsetWidth; e.setAttribute('data-mood', m); });  // 同じ気分が続いても、動きを最初から見せる
+    if (ms) moodT = setTimeout(function () { mood('idle'); }, ms);
   }
-
-  function build(THREE) {
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
-    var rd = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true });
-    rd.setPixelRatio(dpr); rd.setSize(W, H, false);
-    var sc = new THREE.Scene();
-    var cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50);
-    cam.position.set(1.6, 2.0, 9.2); cam.lookAt(0, 1.75, 0);
-    sc.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.9));
-    var key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(3, 5, 6); sc.add(key);
-
-    // ステッカーと同じ「黒い体に白い線」。トゥーンの陰影＋白いふち取り。
-    var g3 = new Uint8Array([90, 160, 255]);
-    var grad = new THREE.DataTexture(g3, 3, 1, THREE.RedFormat); grad.needsUpdate = true;
-    grad.minFilter = grad.magFilter = THREE.NearestFilter;
-    var black = new THREE.MeshToonMaterial({ color: 0x2b2b2e, gradientMap: grad });
-    var hairM = new THREE.MeshToonMaterial({ color: 0x18181a, gradientMap: grad });
-    var whiteM = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    var lineM = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide });
-    var glassM = new THREE.MeshToonMaterial({ color: 0xf2b53a, gradientMap: grad, transparent: true, opacity: 0.92 });
-    var foamM = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
-
-    function part(geo, mat, line) {
-      var m = new THREE.Mesh(geo, mat);
-      if (line !== false) { var o = new THREE.Mesh(geo, lineM); o.scale.setScalar(line || 1.07); m.add(o); }
-      return m;
-    }
-    function cap(r, len) { return new THREE.CapsuleGeometry(r, len, 6, 14); }
-
-    var root = new THREE.Group(); sc.add(root);
-
-    // 脚（腰から下）
-    var hip = new THREE.Group(); hip.position.y = 1.55; root.add(hip);
-    [-0.32, 0.32].forEach(function (x) {
-      var leg = part(cap(0.17, 1.0), black, 1.12); leg.position.set(x, -0.78, 0); root.add(leg); leg.position.y += 1.55;
-      var foot = part(new THREE.SphereGeometry(0.22, 16, 10), black, 1.12); foot.scale.set(1, 0.55, 1.5); foot.position.set(x, 0.12, 0.12); root.add(foot);
-    });
-
-    // 胴（ステッカーのように大きくて丸い体）。腰を軸におじぎする。
-    var body = new THREE.Group(); hip.add(body);
-    var torso = part(new THREE.SphereGeometry(0.78, 28, 20), black, 1.045); torso.scale.set(1, 1.18, 0.82); torso.position.y = 0.78; body.add(torso);
-
-    // 胸の若葉マーク（新米のしるし）。左が黄色、右が緑のV字
-    var leaf = new THREE.Group(); leaf.position.set(-0.28, 1.12, 0.6); leaf.rotation.set(-0.15, -0.35, 0); body.add(leaf);
-    var lgeo = new THREE.BoxGeometry(0.13, 0.3, 0.04);
-    var lY = new THREE.Mesh(lgeo, new THREE.MeshBasicMaterial({ color: 0xf5d000 })); lY.position.x = -0.06; lY.rotation.z = 0.35; leaf.add(lY);
-    var lG = new THREE.Mesh(lgeo, new THREE.MeshBasicMaterial({ color: 0x18a34a })); lG.position.x = 0.06; lG.rotation.z = -0.35; leaf.add(lG);
-    var lB = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.02), whiteM); lB.position.z = -0.02; lB.position.y = 0.01; lB.scale.set(0.9, 0.95, 1); leaf.add(lB);
-
-    // 頭
-    var head = new THREE.Group(); head.position.set(0, 1.95, 0.05); body.add(head);
-    var skull = part(new THREE.SphereGeometry(0.56, 32, 24), black, 1.05); head.add(skull);
-    var hair = part(new THREE.SphereGeometry(0.585, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), hairM, 1.03); hair.rotation.x = -0.25; head.add(hair);
-    [-1, 1].forEach(function (s) {
-      var ear = part(new THREE.SphereGeometry(0.12, 12, 10), black, 1.18); ear.scale.set(0.6, 1, 0.8); ear.position.set(0.56 * s, -0.02, 0); head.add(ear);
-      // 目（白い輪＋黒い瞳）
-      var eye = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.022, 8, 24), whiteM); eye.position.set(0.2 * s, 0.07, 0.53); eye.scale.set(0.85, 1.15, 1); head.add(eye);
-      var pupil = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), whiteM); pupil.position.set(0.2 * s + 0.02, 0.05, 0.555); head.add(pupil);
-      // 眉
-      var brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.13, 4, 8), whiteM); brow.rotation.z = Math.PI / 2 + 0.25 * s; brow.position.set(0.2 * s, 0.25, 0.5); head.add(brow);
-    });
-    // 大きな笑った口（白い半月）
-    var mouth = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24, Math.PI, Math.PI), whiteM); mouth.position.set(0.02, -0.2, 0.54); mouth.rotation.x = -0.18; head.add(mouth);
-    var nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.1, 4, 8), whiteM); nose.position.set(0.03, -0.04, 0.565); nose.rotation.z = 0.2; head.add(nose);
-
-    // 腕：左は胴の横、右はジョッキを持ち上げる
-    function arm(side) {
-      var sh = new THREE.Group(); sh.position.set(0.72 * side, 1.15, 0); body.add(sh);
-      var up = part(cap(0.14, 0.55), black, 1.14); up.position.y = -0.36; sh.add(up);
-      var el = new THREE.Group(); el.position.y = -0.7; sh.add(el);
-      var lo = part(cap(0.13, 0.5), black, 1.14); lo.position.y = -0.3; el.add(lo);
-      var hand = part(new THREE.SphereGeometry(0.15, 14, 10), black, 1.14); hand.position.y = -0.64; el.add(hand);
-      return { sh: sh, el: el, hand: hand };
-    }
-    var L = arm(-1), R = arm(1);
-    // ジョッキ（ステッカーで手に持っている物）
-    var mug = new THREE.Group(); mug.position.set(0, -0.74, 0.12); R.el.add(mug);
-    var glass = part(new THREE.CylinderGeometry(0.2, 0.18, 0.46, 20), glassM, 1.08); mug.add(glass);
-    var foam = new THREE.Mesh(new THREE.SphereGeometry(0.205, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), foamM); foam.position.y = 0.22; foam.scale.y = 0.55; mug.add(foam);
-    var handle = part(new THREE.TorusGeometry(0.11, 0.035, 8, 16, Math.PI), black, 1.2); handle.rotation.z = -Math.PI / 2; handle.position.x = 0.21; mug.add(handle);
-
-    root.rotation.y = -0.35;
-
-    // ---------- 動き ----------
-    var t0 = performance.now(), qW = new THREE.Quaternion(), qT = new THREE.Quaternion(), eT = new THREE.Euler();
-    function ease(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
-    function frame(now) {
-      requestAnimationFrame(frame);
-      if (!visible || document.hidden) return;
-      var t = (now - t0) / 1000;
-      var b = 0;                                   // 0〜1：おじぎの深さ
-      if (bowT >= 0) {
-        bowT += 1 / 60 / 1.6;                      // 1.6秒で1回
-        var p = bowT < 0.35 ? ease(bowT / 0.35) : bowT < 0.6 ? 1 : 1 - ease((bowT - 0.6) / 0.4);
-        b = p; if (bowT >= 1) bowT = -1;
-      }
-      var breathe = reduce ? 0 : Math.sin(t * 2.2);
-      body.rotation.x = b * 1.05 + breathe * 0.015;           // 腰から深く前へ
-      body.position.y = breathe * 0.015;
-      head.rotation.x = -b * 0.55 + (reduce ? 0 : Math.sin(t * 1.3) * 0.04);  // 顔はこちらを向いたまま
-      head.rotation.z = reduce ? 0 : Math.sin(t * 0.9) * 0.06;
-      // 左手：ふだんは下、おじぎで膝へ
-      L.sh.rotation.x = -0.1 + b * 0.9; L.sh.rotation.z = -0.12; L.el.rotation.x = -0.25;
-      // 右手：ジョッキを肩の上へ。おじぎの時は「Thank you」のように高く上げる
-      R.sh.rotation.x = -1.2 - b * 1.2 + (reduce ? 0 : Math.sin(t * 2.2 + 1) * 0.05);
-      R.sh.rotation.z = 0.35 + b * 0.25;
-      R.el.rotation.x = -1.1 + b * 0.5;
-      // ジョッキはいつもまっすぐ立てる（腕の向きを打ち消す）。おじぎの時だけ少し前へ傾けて乾杯
-      R.el.updateWorldMatrix(true, false); R.el.getWorldQuaternion(qW);
-      mug.quaternion.copy(qW.invert()).multiply(qT.setFromEuler(eT.set(b * 0.35, 0, -0.1)));
-      root.position.y = reduce ? 0 : Math.abs(Math.sin(t * 2.2)) * 0.03;
-      rd.render(sc, cam);
-    }
-    requestAnimationFrame(frame);
-  }
-
+  function bow() { mood('greet', 1500); }
+  // ひまな時：ときどき、きょろきょろする。1分さわられないと、うとうとする
+  setInterval(function () {
+    if (document.hidden || nowMood !== 'idle') return;
+    if (Date.now() - lastTouch > 60000 && Math.random() < .5) mood('sleep', 13000);
+    else if (Math.random() < .5) mood('look', 2700);
+  }, 9000);
 
   function start() {
     place();
-    loadThree().then(build).catch(function () { no3d = true; place(); });  // 立体が使えない時は丸いボタンだけ
+    mood('idle');
+    setTimeout(function () { if (nowMood === 'idle') bow(); }, 3500);  // 画面を開いたら、手をふってあいさつ
     if (/[?&]coach=1/.test(location.search)) setTimeout(function () { setMin(false); bow(); openPan(); }, 600);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
