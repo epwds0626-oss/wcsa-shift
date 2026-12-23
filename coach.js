@@ -1,0 +1,436 @@
+// ===== 新米くん（会社のことを何でも知っている立体のキャラクター）【R8.12.23 追加】 =====
+// ・看板ステッカー「Thank you」のキャラクターを three.js の立体で描く。胸に若葉マーク。
+// ・ホーム画面とシフト画面では右下に全身で立つ。ほかのタブでは右下の丸いボタンになる。
+// ・タップすると、おじぎをして「今いる画面の使い方」と「ヒント帳の今日の企画」を教える。
+// ・下の入力欄で質問すると答える。
+//     答え方は2通り。(1) この中の知識（KNOW）から探す。どの端末でも動く。
+//                     (2) この端末に Gemini のキーが入っていれば、AIが知識と画面の文字を読んで答える。
+//     キーは仕入帳の読み取り設定と同じ物（shiire_gemini_key）を使う。キーは端末の中だけに保存される。
+// ・知識を足す時は、下の KNOW に1行ずつ足す。k＝探す言葉、a＝答え、go＝「開く」ボタンで開くタブ。
+// ・スタッフも外部の人も読めるので、売上・原価・人件費などの社内の数字や、人の名前は書かない。
+// ・確かめるときは、アドレスの最後に ?coach=1 を付けると、最初から吹き出しが開く。
+(function () {
+  'use strict';
+  var NAME = '新米くん';
+  var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
+  var W = 112, H = 132;
+  var KEY_MIN = 'wcsa_coach_min', KEY_AI = 'shiire_gemini_key', KEY_MODEL = 'shiire_gemini_model', DEF_MODEL = 'gemini-3.6-flash';
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+
+  // ---------- タブの名前と、開いた時のコツ ----------
+  var TABS = {
+    home:     { n: 'ホーム', tip: ['上のカードから、よく使うページへすぐ行けます。', '「今日の言葉」は毎日かわります。朝礼のひと言に使えます。'] },
+    shift:    { n: 'シフト', go: 'shift', tip: ['カレンダーで自分の出勤日を確かめられます。', '希望はメモに時間（例：11時〜）まで書くと、シフトに反映しやすくなります。', 'カレンダーの下の勉強会「1%の力」も読んでみてください。ムダを1%減らすと、修理や新商品や給料に回せます。'] },
+    challenge:{ n: 'チャレンジ', go: 'challenge', tip: ['売上・デザート・客単価の目標と、今の進み具合が見られます。', '売上CSVの差分取込では、いつも1つ目のOK（差分取込）を押します。2つ目を押すと日曜の列に全部足されて、数字が壊れます。'] },
+    musubu:   { n: 'Musubu', go: 'musubu', tip: ['チームの連絡はここで。どんな変更も、Musubuとグループで共有します。'] },
+    shikomi:  { n: '仕込み', go: 'shikomi', tip: ['仕込みを始める前に、内容・優先順位・数量・何時までにやるかを書きます。', '書いた表は、そのまま引き継ぎのシートになります。'] },
+    labor:    { n: '日別人件費', go: 'labor', tip: ['管理者向けのページです。パスワードで守られています。'] },
+    nippo:    { n: '日報', go: 'nippo', tip: ['店長の1日の報告です。いちばん大事なのは改善の提案です。', '効果があって定着した改善は、マニュアルに「改善の結果」として入ります。'] },
+    shiire:   { n: '仕入帳', go: 'shiire', tip: ['仕入れた品・数量・単価を記録します。文字でも写真でも入れられます。', '単価は、単価表と前回の値段から自動で入ります。'] },
+    kaizen:   { n: '改善', go: 'kaizen', tip: ['気づいたことを書くページです。小さなことでも大歓迎です。'] },
+    chosa:    { n: '市場調査', go: 'chosa', tip: ['ほかの店で気づいたことを共有します。投稿は自由で、勤務ではありません。', '全部の項目が必須です。いちばん大事なのは「取り入れるべきこと」です。'] },
+    column:   { n: 'コラム', go: 'column', tip: ['1日1本、飲食の経営・サービス・料理の学びが増えていきます。'] },
+    hint:     { n: 'ヒント帳', go: 'hint', tip: ['ほかの店の新しい料理やサービスと、本店・マルコで試せる企画が毎朝ふえます。'] },
+    manual:   { n: 'マニュアル', go: 'manual', tip: ['仕事の手順はここ。迷ったら、まずマニュアルを開きましょう。'] },
+    fish:     { n: '熟成台帳', go: 'fish', tip: ['魚ごとの熟成の日数と旨みの変わり方が見られます。'] },
+    study:    { n: '魚の雑学', go: 'study', tip: ['お客様に話せる魚の豆知識です。会話のきっかけにどうぞ。'] },
+    cooking:  { n: '料理のコツ', go: 'cooking', tip: ['おいしくなる理由がわかると、毎回同じ味で作れます。'] },
+    otoshi:   { n: 'お通し', go: 'otoshi', tip: ['小鉢の献立です。'] }
+  };
+
+  // ---------- 新米くんの知識 ----------
+  var KNOW = [
+    { k: ['会社', 'ワンテーブル', 'One Table', '何の会社'], a: '株式会社One Table Designです。大洗で「海鮮和食 えんやどっと丸」（本店）と「パスタのマルコ」を営んでいます。大洗港の魚を飲食店に届けるFishHackもあります。' },
+    { k: ['歴史', '創業', 'いつから', '清水商店'], a: '本店は1907年に「清水商店」として始まりました。今の形の店になったのは2006年です。100年以上つづくお店です。' },
+    { k: ['本店', 'えんやどっと丸', '強み', '名物', 'どぶ汁', '鮟鱇', 'あんこう'], a: '本店の強みは、前浜の鮟鱇のどぶ汁、穴子、地魚、そして産地の表示です。これから鮨を主役にしていきます。カウンターは6席。注文はテーブルのiPadです。' },
+    { k: ['定休', '休み', '木曜'], a: '本店の定休日は毎週木曜日です。' },
+    { k: ['マルコ', 'パスタ'], a: 'パスタのマルコは2025年11月に開店しました。昼だけの営業で、サラダバー・ドリンクバー・QR注文・自家製のティラミスとチーズケーキ・ワイン棚の物販があります。' },
+    { k: ['営業時間', '閉店', 'ラストオーダー', 'オーダーストップ', '何時まで'], a: 'マルコはランチ営業です。オーダーストップは15:30、閉店は16:00。15:40までは、お客様を受け入れます。' },
+    { k: ['大盛り', '月曜'], a: 'マルコは月曜日に大盛り無料をしています。大盛りは麺が2倍です。' },
+    { k: ['予約', '電話'], a: 'マルコは電話での予約を受けていません。Web予約は店内の席（カウンターを含む）が対象で、テラス席は予約に入れていません。' },
+    { k: ['テラス', '雨'], a: 'マルコのテラスはテーブル9〜15で、各2名席です。雨の日は使えません。' },
+    { k: ['閉店前', '片付け', 'サラダバー', '補充'], a: '閉店前でも、お客様がいる間はドリンクバーやサラダバーを片付けません。閉店間際のお客様にも満足してもらうためです。15時を過ぎて使う人がいなければ、小さい器に替えて量をしぼって補充します。' },
+    { k: ['14時', '清掃', '退勤', '17時', '残業'], a: 'マルコでは14時を過ぎたら清掃と整理整頓に入ります。翌日の仕込みは翌朝にします。17時には全員が退勤するのが目標です。' },
+    { k: ['大事', '一番', '整理整頓', 'そうじ', '掃除'], a: 'いちばん大事なのは清掃と整理整頓です。これがないと、利益もお店の継続もありません。' },
+    { k: ['手洗い', 'まな板', '衛生'], a: '手洗いと、まな板などの調理器具の洗浄はセットです。片方だけで終わらせません。' },
+    { k: ['優先', 'ホール', '順番', 'バッシング'], a: 'ホールの優先順位は、料理の提供 → 会計 → トイレのチェック → 案内 → バッシング（片付け）の順です。' },
+    { k: ['トイレ'], a: 'お客様が1度でもトイレを使ったら、すぐにチェックします。' },
+    { k: ['御膳', '丼', '時間がかかる', '20'], a: '御膳や丼ものの注文が20以上入っていたら、案内の時に「お時間をいただきます」と先に伝えます。' },
+    { k: ['あいさつ', '挨拶'], a: 'シフトに入る時は、全員に明るく大きな声であいさつしましょう。あいさつは人生を豊かにする、大事なコミュニケーションです。' },
+    { k: ['こころくばり', '心配り', '満足', '集客', 'お客様'], a: 'いちばんの集客は、今いるお客様に満足してもらうことです。「こころくばりできていたか？」を見ます。注文の仕方・荷物置き場・ドリンクの説明・寒さ暑さ・人数と注文数・未提供の料理・追加注文・トイレ・器とテーブルの汚れ・できたての提供・会計の仕方・明るい声かけ。本店はお会計が対面なので、ひと言話しかけましょう。' },
+    { k: ['レジ', 'トッピング', 'サブメニュー'], a: '本店のレジは、親メニューを複数にすると、トッピングなどのサブメニューも同じ数になります。数量と金額を必ず確かめてください。' },
+    { k: ['共有', 'LINE', '連絡', '変更'], a: 'どんな変更も、Musubuとグループで、チーム全員に共有します。', go: 'musubu' },
+    { k: ['発注'], a: '翌日の仕込みと清掃・整理整頓の時に、発注も一緒に確かめます。' },
+    { k: ['デシャップ'], a: '本店のランチとディナーには、必ずデシャップを置きます。' },
+    { k: ['CSV', '取込', '取り込み', 'アップ'], a: 'チャレンジの売上CSVは毎日取り込みます。差分取込の画面では、いつも1つ目のOKを押します。2つ目を押すと日曜の列に全部足されて数字が壊れます。', go: 'challenge' },
+    { k: ['目標', 'KPI', 'チャレンジ'], a: 'チャレンジでは、売上・デザート・客単価を目標にしています。毎日の進み具合が見られます。', go: 'challenge' },
+    { k: ['研修費', '200円', '採用', '投稿'], a: '市場調査は、ルールどおりに投稿すると1本200円です。審査の4人全員が採用にすると、投稿した人1人分の会計の30%を研修費として出します（領収書が必要）。', go: 'chosa' },
+    { k: ['FishHack', 'フィッシュハック', '卸'], a: 'FishHackは、大洗港の新鮮な魚をほかの飲食店に届ける仕事です。' }
+  ];
+  Object.keys(TABS).forEach(function (m) {
+    var t = TABS[m]; if (!t.go) return;
+    KNOW.push({ k: [t.n, t.n + 'の使い方', t.n + 'はどこ'], a: '「' + t.n + '」のページです。' + t.tip.join(''), go: t.go });
+  });
+
+  function knowText() {
+    return KNOW.map(function (x) { return '・' + x.a; }).join('\n');
+  }
+
+  // ---------- 見た目（DOM） ----------
+  var css = '' +
+    '#coach{position:fixed;right:10px;bottom:12px;z-index:350;display:none;font-family:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;-webkit-tap-highlight-color:transparent}' +
+    '#coach.on{display:block}' +
+    '#coach-cv{display:block;width:' + W + 'px;height:' + H + 'px;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.25))}' +
+    '#coach{pointer-events:none}#coach-hit{position:absolute;right:22px;bottom:6px;width:62px;height:' + (H - 14) + 'px;pointer-events:auto;cursor:pointer;border-radius:30px}' +
+    '#coach-name{position:absolute;right:6px;bottom:2px;background:#1d1d1f;color:#fff;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;pointer-events:none;letter-spacing:.05em}' +
+    '#coach-mini{position:fixed;right:10px;bottom:12px;z-index:450;display:none;width:50px;height:50px;border-radius:50%;border:2px solid #fff;background:#1d1d1f;color:#fff;font-size:22px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);padding:0}' +
+    '#coach-mini.on{display:block}#coach-mini small{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);white-space:nowrap;font:700 9px sans-serif;background:#2e9d4b;color:#fff;border-radius:99px;padding:1px 6px}' +
+    '#coach-pan{position:fixed;right:8px;z-index:460;width:min(340px,calc(100vw - 16px));max-height:min(70vh,560px);display:none;flex-direction:column;background:#fff;color:#1d1d1f;border:2px solid #1d1d1f;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.22);font:400 14px/1.65 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;overflow:hidden}' +
+    '#coach-pan.on{display:flex;animation:coach-pop .26s cubic-bezier(.22,1,.36,1)}' +
+    '#coach-pan header{position:static;height:auto;min-height:0;flex:none;flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-bottom:1px solid #e6e6ea;background:#fafafa}' +
+    '#coach-pan header b{font-size:15px}#coach-pan header span{font-size:11px;color:#2e9d4b;font-weight:700;border:1px solid #2e9d4b;border-radius:99px;padding:0 7px}' +
+    '#coach-pan header button{margin-left:auto;border:0;background:none;font-size:20px;color:#777;min-width:36px;min-height:36px;cursor:pointer}' +
+    '#coach-pan header button+button{margin-left:0}' +
+    '#coach-log{min-height:0;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex:1}' +
+    '.cm-k,.cm-u{max-width:92%;padding:8px 11px;border-radius:14px;white-space:pre-wrap;word-break:break-word}' +
+    '.cm-k{align-self:flex-start;background:#f1f3f2;border-top-left-radius:4px}.cm-u{align-self:flex-end;background:#1d1d1f;color:#fff;border-top-right-radius:4px}' +
+    '.cm-k .t{display:block;font-size:11px;font-weight:900;color:#c4213a}.cm-k .i{display:block;font-size:15px;font-weight:900;line-height:1.4;margin:2px 0}' +
+    '.cm-k .s{display:block;font-size:12px;color:#5a6660;margin-top:4px}' +
+    '.cm-k button{margin:6px 6px 0 0;min-height:32px;padding:0 12px;border-radius:99px;border:1.5px solid #1d1d1f;background:#fff;font:700 12px inherit;cursor:pointer}' +
+    '#coach-chips{flex:none;display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}' +
+    '#coach-chips button{flex:none;min-height:32px;padding:0 11px;border-radius:99px;border:1px solid #cfd3d1;background:#fff;font:700 12px inherit;cursor:pointer;color:#1d1d1f}' +
+    '#coach-f{display:flex;gap:6px;padding:8px;border-top:1px solid #e6e6ea}' +
+    '#coach-q{flex:1;min-height:42px;border:1.5px solid #cfd3d1;border-radius:12px;padding:0 12px;font:16px inherit}' +
+    '#coach-f button{min-width:56px;border:0;border-radius:12px;background:#1d1d1f;color:#fff;font:700 14px inherit;cursor:pointer}' +
+    '.cm-dots{letter-spacing:3px;color:#999}' +
+    '@keyframes coach-pop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}' +
+    '@media (prefers-reduced-motion:reduce){#coach-pan.on{animation:none}}';
+  var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  var box = document.createElement('div'); box.id = 'coach';
+  box.innerHTML = '<canvas id="coach-cv" width="' + W + '" height="' + H + '" aria-hidden="true"></canvas><div id="coach-hit" role="button" tabindex="0" aria-label="' + NAME + '。タップすると、ヒントを教えてくれます"></div><span id="coach-name">' + NAME + '</span>';
+  var mini = document.createElement('button'); mini.id = 'coach-mini'; mini.type = 'button'; mini.setAttribute('aria-label', NAME + 'に聞く'); mini.innerHTML = '🙇<small>' + NAME + '</small>';
+  var pan = document.createElement('section'); pan.id = 'coach-pan'; pan.setAttribute('aria-label', NAME);
+  pan.innerHTML = '<header><b>' + NAME + '</b><span>会社のことなら何でも</span><button type="button" data-c="set" aria-label="AIの設定">⚙</button><button type="button" data-c="close" aria-label="閉じる">×</button></header>' +
+    '<div id="coach-log" aria-live="polite"></div><div id="coach-chips"></div>' +
+    '<form id="coach-f"><input id="coach-q" type="text" enterkeyhint="send" placeholder="' + NAME + 'に聞いてみる" autocomplete="off"><button type="submit">聞く</button></form>';
+  document.body.appendChild(box); document.body.appendChild(mini); document.body.appendChild(pan);
+  var cv = box.querySelector('#coach-cv'), hit = box.querySelector('#coach-hit'), log = pan.querySelector('#coach-log'), chips = pan.querySelector('#coach-chips'), qIn = pan.querySelector('#coach-q');
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function shopName() { return (typeof currentShop !== 'undefined' && currentShop === 1) ? 'マルコ' : '本店'; }
+  function greet() { var h = new Date().getHours(); return h < 11 ? 'おはようございます！' : h < 15 ? 'お疲れさまです！' : 'きょうもありがとうございます！'; }
+
+  // ---------- 今どの画面か ----------
+  function curMode() {
+    var ws = document.querySelectorAll('[id$="-wrapper"]');
+    for (var i = 0; i < ws.length; i++) { if (ws[i].style.display && ws[i].style.display !== 'none') return ws[i].id.replace('-wrapper', ''); }
+    var hs = document.getElementById('home-screen'); if (hs && hs.style.display && hs.style.display !== 'none') return 'home';
+    var ch = document.getElementById('page-challenge');
+    if (ch && ch.offsetParent) return 'challenge';
+    return 'shift';
+  }
+  function screenText(m) {
+    // AIに渡す画面の文字。お金や人件費のページは渡さない。
+    if (/^(labor|nippo|shiire|challenge)$/.test(m)) return '';
+    try {
+      var el = m === 'home' ? document.getElementById('home-screen') : m === 'shift' || m === 'challenge' ? document.body : null;
+      if (!el) { var f = document.querySelector('#' + m + '-wrapper iframe'); el = f && f.contentDocument && f.contentDocument.body; }
+      return el ? String(el.innerText || '').replace(/\s+\n/g, '\n').slice(0, 5000) : '';
+    } catch (e) { return ''; }
+  }
+  function openTab(m) {
+    try {
+      closePan();
+      if (/^(shift|challenge|musubu|shikomi|labor)$/.test(m)) { if (typeof hideHomeScreen === 'function') hideHomeScreen(); switchMode(m, typeof currentShop !== 'undefined' ? currentShop : 0); }
+      else if (typeof menuGo === 'function') menuGo(m);
+    } catch (e) {}
+  }
+
+  // ---------- ヒント帳の企画 ----------
+  var news = null, idx = 0, lastShop = '';
+  function loadNews() {
+    if (news) return Promise.resolve(news);
+    return fetch('hint-news.json?v=' + new Date().toISOString().slice(0, 10)).then(function (r) { if (!r.ok) throw r.status; return r.json(); })
+      .then(function (d) { news = Array.isArray(d) ? d : []; return news; }).catch(function () { news = []; return news; });
+  }
+  function ideas() {
+    var s = shopName() + 'の企画', a = (news || []).filter(function (x) { return x.forShop === s && x.idea && x.hint; });
+    return a.length ? a : (news || []).filter(function (x) { return x.idea && x.hint; });
+  }
+  function ideaMsg(step) {
+    var a = ideas(); if (!a.length) return null;
+    if (lastShop !== shopName()) { lastShop = shopName(); idx = 0; step = 0; }
+    idx = ((idx + (step || 0)) % a.length + a.length) % a.length;
+    var x = a[idx];
+    return '<span class="t">' + esc(shopName()) + 'で試せる企画 ' + (idx + 1) + '/' + a.length + '</span><span class="i">「' + esc(x.idea) + '」</span>' + esc(x.hint) +
+      (x.measure ? '<span class="s">見る数字：' + esc(x.measure) + '</span>' : '') +
+      '<button type="button" data-c="idea">次の企画</button><button type="button" data-go="hint">ヒント帳で読む</button>';
+  }
+
+  // ---------- 会話 ----------
+  var hist = [];  // AIに渡す直近の会話
+  function say(html, who) {
+    var d = document.createElement('div'); d.className = who === 'u' ? 'cm-u' : 'cm-k';
+    if (who === 'u') d.textContent = html; else d.innerHTML = html;
+    log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  }
+  function setChips(m) {
+    var c = ['この画面の使い方', '今日の企画', '大事なルールは？', '営業時間は？'];
+    if (m === 'challenge') c.splice(1, 0, 'CSVの取り込み方');
+    if (m === 'chosa') c.splice(1, 0, '研修費のルール');
+    chips.innerHTML = c.map(function (t) { return '<button type="button">' + esc(t) + '</button>'; }).join('');
+  }
+  function tipMsg(m) {
+    var t = TABS[m] || TABS.shift;
+    return '<span class="t">「' + esc(t.n) + '」のコツ</span>' + t.tip.map(esc).join('\n');
+  }
+
+  function localAnswer(q) {
+    var best = null, bs = 0, s = q.replace(/\s/g, '');
+    KNOW.forEach(function (x) {
+      var sc = 0; x.k.forEach(function (k) { if (s.indexOf(k.replace(/\s/g, '')) >= 0) sc += /^(本店|マルコ)$/.test(k) ? 0.5 : k.length; });  // 店名だけの一致は軽く数える
+      if (sc > bs) { bs = sc; best = x; }
+    });
+    if (!best) {
+      var hit = (news || []).filter(function (x) { return [x.idea, x.title, x.hint].join(' ').indexOf(s) >= 0 && s.length >= 2; })[0];
+      if (hit) return '<span class="i">「' + esc(hit.idea) + '」</span>' + esc(hit.hint) + '<button type="button" data-go="hint">ヒント帳で読む</button>';
+      return null;
+    }
+    var t = best.go && TABS[best.go] ? TABS[best.go].n : '';
+    return esc(best.a) + (best.go ? '<button type="button" data-go="' + best.go + '">「' + esc(t) + '」を開く</button>' : '');
+  }
+
+  function aiAnswer(q, m) {
+    var key = store(KEY_AI), model = store(KEY_MODEL) || DEF_MODEL;
+    var a = ideas().slice(0, 6).map(function (x) { return '・' + x.idea + '：' + x.hint; }).join('\n');
+    var sys = 'あなたは飲食店の社内アプリ「WCSA」に住むキャラクター「' + NAME + '」です。新米だけど、会社とアプリのことは何でも知っています。\n' +
+      '話し方：明るく、ていねい。やさしい言葉で短い文。答えは3〜5文。最後に、次にできる行動を1つ。\n' +
+      '守ること：下の「知識」と「画面の文字」にあることを根拠に答える。わからない事は作らずに「わかりません。店長か社長に聞いてみてください」と言う。売上・原価・人件費などの社内の数字や、人の個人的なことは答えない。\n' +
+      '今見ている店：' + shopName() + '。今の画面：' + ((TABS[m] || {}).n || m) + '。\n\n【知識】\n' + knowText() +
+      '\n\n【ヒント帳の今日の企画（' + shopName() + '）】\n' + a + '\n\n【アプリのタブ】\n' + Object.keys(TABS).map(function (k) { return TABS[k].n; }).join('、') +
+      '\n\n【画面の文字】\n' + (screenText(m) || '（なし）');
+    var contents = hist.concat([{ role: 'user', parts: [{ text: q }] }]);
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: { temperature: 0.4, maxOutputTokens: 600 } })
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok) throw new Error((j && j.error && j.error.message) || ('エラー ' + r.status));
+        var t = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(function (p) { return p.text || ''; }).join('').trim();
+        if (!t) throw new Error('答えが空でした');
+        hist.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text: t }] }); hist = hist.slice(-8);
+        return t;
+      });
+    });
+  }
+
+  function ask(q) {
+    q = String(q || '').trim(); if (!q) return;
+    say(q, 'u'); bow();
+    var m = curMode();
+    if (/使い方|この画面|ここは|何ができ/.test(q)) { say(tipMsg(m)); return; }
+    if (/企画|ヒント|アイデア|アイディア/.test(q) && q.length < 12) { loadNews().then(function () { say(ideaMsg(0) || 'ヒント帳の企画は、まだありません。'); }); return; }
+    if (store(KEY_AI)) {
+      var w = say('<span class="cm-dots">考えています…</span>');
+      loadNews().then(function () { return aiAnswer(q, m); }).then(function (t) { w.textContent = t; log.scrollTop = log.scrollHeight; })
+        .catch(function (e) { var l = localAnswer(q); w.innerHTML = (l || 'ごめんなさい、今は答えられませんでした。') + '<span class="s">（AIにつながりませんでした：' + esc(e.message || e) + '）</span>'; });
+      return;
+    }
+    loadNews().then(function () {
+      say(localAnswer(q) || 'ごめんなさい、それはまだ勉強中です。店長か社長に聞いてみてください。<span class="s">この端末にAIのキーを入れると、もっと何でも答えられます（右上の⚙）。</span>');
+    });
+  }
+
+  // ---------- 開く・閉じる ----------
+  function openPan() {
+    var m = curMode();
+    pan.style.bottom = (m === 'home' || m === 'shift' || m === 'challenge') && !minimized && !no3d ? (H + 14) + 'px' : '72px';
+    if (!pan.classList.contains('on')) {
+      pan.classList.add('on');
+      if (!log.children.length || log.getAttribute('data-m') !== m) {
+        var first = !log.children.length;
+        log.setAttribute('data-m', m);
+        if (first) say('<span class="i">' + esc(greet()) + '</span>' + NAME + 'です。新米ですが、会社とアプリのことは何でも知っています。わからない事は、下の欄で聞いてください。');
+        say(tipMsg(m));
+        if (first) loadNews().then(function () { var h = ideaMsg(0); if (h) say(h); });
+      }
+      setChips(m);
+    }
+  }
+  function closePan() { pan.classList.remove('on'); }
+  function tap() { bow(); if (pan.classList.contains('on')) closePan(); else openPan(); }
+  hit.addEventListener('click', tap);
+  hit.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } });
+  mini.addEventListener('click', function () { if (minimized && /^(home|shift|challenge)$/.test(curMode())) setMin(false); tap(); });
+  pan.querySelector('#coach-f').addEventListener('submit', function (e) { e.preventDefault(); var q = qIn.value; qIn.value = ''; ask(q); });
+  chips.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) ask(b.textContent); });
+  pan.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var c = b.getAttribute('data-c'), g = b.getAttribute('data-go');
+    if (g) openTab(g);
+    else if (c === 'close') closePan();
+    else if (c === 'idea') { bow(); say(ideaMsg(1)); }
+    else if (c === 'set') aiSettings();
+  });
+  function aiSettings() {
+    var has = !!store(KEY_AI);
+    say('<span class="t">AIの設定（この端末だけ）</span>' + (has ? 'この端末はAIにつながっています。キーは仕入帳の読み取りと同じ物です。' : 'Google の Gemini APIキーを入れると、何でもAIで答えられるようになります。キーはこの端末の中だけに保存されます。管理者が入れてください。') +
+      '<button type="button" data-c="key">' + (has ? 'キーを変える' : 'キーを入れる') + '</button>' + (has ? '<button type="button" data-c="nokey">AIを使わない</button>' : '') +
+      '<button type="button" data-c="min">' + NAME + 'をたたむ</button>');
+  }
+  pan.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; var c = b.getAttribute('data-c');
+    if (c === 'key') { var k = window.prompt('Gemini APIキー（この端末だけに保存）', ''); if (k) { store(KEY_AI, k.trim()); say('キーを入れました。これで何でも聞いてください！'); } }
+    else if (c === 'nokey') { store(KEY_AI, null); say('AIを使わない設定にしました。ほかのページ（仕入帳の読み取り）も端末内の読み取りに戻ります。'); }
+    else if (c === 'min') { setMin(true); closePan(); }
+  });
+
+  var minimized = store(KEY_MIN) === '1';
+  function setMin(v) { minimized = v; store(KEY_MIN, v ? '1' : null); place(); }
+
+  // ---------- いつ出すか ----------
+  // ホーム・シフト・チャレンジでは全身。ほかのタブでは丸いボタンだけ。メニューを開いている間は隠す。
+  var visible = false, no3d = false;  // no3d：立体が使えない端末
+  function place() {
+    var m = curMode(), am = document.getElementById('all-menu'), menuOpen = am && am.classList.contains('open');
+    var big = !menuOpen && !minimized && !no3d && /^(home|shift|challenge)$/.test(m);
+    visible = big;
+    box.classList.toggle('on', big);
+    mini.classList.toggle('on', !menuOpen && !big);
+    if (menuOpen) closePan();
+  }
+  setInterval(place, 600);
+
+  // ---------- 立体のキャラクター ----------
+  var bowT = -1;
+  function bow() { if (!reduce) bowT = 0; }
+  function loadThree() {
+    if (window.THREE) return Promise.resolve(window.THREE);
+    return new Promise(function (ok, ng) { var s = document.createElement('script'); s.src = THREE_URL; s.onload = function () { ok(window.THREE); }; s.onerror = ng; document.head.appendChild(s); });
+  }
+
+  function build(THREE) {
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var rd = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true });
+    rd.setPixelRatio(dpr); rd.setSize(W, H, false);
+    var sc = new THREE.Scene();
+    var cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50);
+    cam.position.set(1.6, 2.0, 9.2); cam.lookAt(0, 1.75, 0);
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.9));
+    var key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(3, 5, 6); sc.add(key);
+
+    // ステッカーと同じ「黒い体に白い線」。トゥーンの陰影＋白いふち取り。
+    var g3 = new Uint8Array([90, 160, 255]);
+    var grad = new THREE.DataTexture(g3, 3, 1, THREE.RedFormat); grad.needsUpdate = true;
+    grad.minFilter = grad.magFilter = THREE.NearestFilter;
+    var black = new THREE.MeshToonMaterial({ color: 0x2b2b2e, gradientMap: grad });
+    var hairM = new THREE.MeshToonMaterial({ color: 0x18181a, gradientMap: grad });
+    var whiteM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    var lineM = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide });
+    var glassM = new THREE.MeshToonMaterial({ color: 0xf2b53a, gradientMap: grad, transparent: true, opacity: 0.92 });
+    var foamM = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+
+    function part(geo, mat, line) {
+      var m = new THREE.Mesh(geo, mat);
+      if (line !== false) { var o = new THREE.Mesh(geo, lineM); o.scale.setScalar(line || 1.07); m.add(o); }
+      return m;
+    }
+    function cap(r, len) { return new THREE.CapsuleGeometry(r, len, 6, 14); }
+
+    var root = new THREE.Group(); sc.add(root);
+
+    // 脚（腰から下）
+    var hip = new THREE.Group(); hip.position.y = 1.55; root.add(hip);
+    [-0.32, 0.32].forEach(function (x) {
+      var leg = part(cap(0.17, 1.0), black, 1.12); leg.position.set(x, -0.78, 0); root.add(leg); leg.position.y += 1.55;
+      var foot = part(new THREE.SphereGeometry(0.22, 16, 10), black, 1.12); foot.scale.set(1, 0.55, 1.5); foot.position.set(x, 0.12, 0.12); root.add(foot);
+    });
+
+    // 胴（ステッカーのように大きくて丸い体）。腰を軸におじぎする。
+    var body = new THREE.Group(); hip.add(body);
+    var torso = part(new THREE.SphereGeometry(0.78, 28, 20), black, 1.045); torso.scale.set(1, 1.18, 0.82); torso.position.y = 0.78; body.add(torso);
+
+    // 胸の若葉マーク（新米のしるし）。左が黄色、右が緑のV字
+    var leaf = new THREE.Group(); leaf.position.set(-0.28, 1.12, 0.6); leaf.rotation.set(-0.15, -0.35, 0); body.add(leaf);
+    var lgeo = new THREE.BoxGeometry(0.13, 0.3, 0.04);
+    var lY = new THREE.Mesh(lgeo, new THREE.MeshBasicMaterial({ color: 0xf5d000 })); lY.position.x = -0.06; lY.rotation.z = 0.35; leaf.add(lY);
+    var lG = new THREE.Mesh(lgeo, new THREE.MeshBasicMaterial({ color: 0x18a34a })); lG.position.x = 0.06; lG.rotation.z = -0.35; leaf.add(lG);
+    var lB = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.02), whiteM); lB.position.z = -0.02; lB.position.y = 0.01; lB.scale.set(0.9, 0.95, 1); leaf.add(lB);
+
+    // 頭
+    var head = new THREE.Group(); head.position.set(0, 1.95, 0.05); body.add(head);
+    var skull = part(new THREE.SphereGeometry(0.56, 32, 24), black, 1.05); head.add(skull);
+    var hair = part(new THREE.SphereGeometry(0.585, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), hairM, 1.03); hair.rotation.x = -0.25; head.add(hair);
+    [-1, 1].forEach(function (s) {
+      var ear = part(new THREE.SphereGeometry(0.12, 12, 10), black, 1.18); ear.scale.set(0.6, 1, 0.8); ear.position.set(0.56 * s, -0.02, 0); head.add(ear);
+      // 目（白い輪＋黒い瞳）
+      var eye = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.022, 8, 24), whiteM); eye.position.set(0.2 * s, 0.07, 0.53); eye.scale.set(0.85, 1.15, 1); head.add(eye);
+      var pupil = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), whiteM); pupil.position.set(0.2 * s + 0.02, 0.05, 0.555); head.add(pupil);
+      // 眉
+      var brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.13, 4, 8), whiteM); brow.rotation.z = Math.PI / 2 + 0.25 * s; brow.position.set(0.2 * s, 0.25, 0.5); head.add(brow);
+    });
+    // 大きな笑った口（白い半月）
+    var mouth = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24, Math.PI, Math.PI), whiteM); mouth.position.set(0.02, -0.2, 0.54); mouth.rotation.x = -0.18; head.add(mouth);
+    var nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.1, 4, 8), whiteM); nose.position.set(0.03, -0.04, 0.565); nose.rotation.z = 0.2; head.add(nose);
+
+    // 腕：左は胴の横、右はジョッキを持ち上げる
+    function arm(side) {
+      var sh = new THREE.Group(); sh.position.set(0.72 * side, 1.15, 0); body.add(sh);
+      var up = part(cap(0.14, 0.55), black, 1.14); up.position.y = -0.36; sh.add(up);
+      var el = new THREE.Group(); el.position.y = -0.7; sh.add(el);
+      var lo = part(cap(0.13, 0.5), black, 1.14); lo.position.y = -0.3; el.add(lo);
+      var hand = part(new THREE.SphereGeometry(0.15, 14, 10), black, 1.14); hand.position.y = -0.64; el.add(hand);
+      return { sh: sh, el: el, hand: hand };
+    }
+    var L = arm(-1), R = arm(1);
+    // ジョッキ（ステッカーで手に持っている物）
+    var mug = new THREE.Group(); mug.position.set(0, -0.74, 0.12); R.el.add(mug);
+    var glass = part(new THREE.CylinderGeometry(0.2, 0.18, 0.46, 20), glassM, 1.08); mug.add(glass);
+    var foam = new THREE.Mesh(new THREE.SphereGeometry(0.205, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), foamM); foam.position.y = 0.22; foam.scale.y = 0.55; mug.add(foam);
+    var handle = part(new THREE.TorusGeometry(0.11, 0.035, 8, 16, Math.PI), black, 1.2); handle.rotation.z = -Math.PI / 2; handle.position.x = 0.21; mug.add(handle);
+
+    root.rotation.y = -0.35;
+
+    // ---------- 動き ----------
+    var t0 = performance.now(), qW = new THREE.Quaternion(), qT = new THREE.Quaternion(), eT = new THREE.Euler();
+    function ease(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
+    function frame(now) {
+      requestAnimationFrame(frame);
+      if (!visible || document.hidden) return;
+      var t = (now - t0) / 1000;
+      var b = 0;                                   // 0〜1：おじぎの深さ
+      if (bowT >= 0) {
+        bowT += 1 / 60 / 1.6;                      // 1.6秒で1回
+        var p = bowT < 0.35 ? ease(bowT / 0.35) : bowT < 0.6 ? 1 : 1 - ease((bowT - 0.6) / 0.4);
+        b = p; if (bowT >= 1) bowT = -1;
+      }
+      var breathe = reduce ? 0 : Math.sin(t * 2.2);
+      body.rotation.x = b * 1.05 + breathe * 0.015;           // 腰から深く前へ
+      body.position.y = breathe * 0.015;
+      head.rotation.x = -b * 0.55 + (reduce ? 0 : Math.sin(t * 1.3) * 0.04);  // 顔はこちらを向いたまま
+      head.rotation.z = reduce ? 0 : Math.sin(t * 0.9) * 0.06;
+      // 左手：ふだんは下、おじぎで膝へ
+      L.sh.rotation.x = -0.1 + b * 0.9; L.sh.rotation.z = -0.12; L.el.rotation.x = -0.25;
+      // 右手：ジョッキを肩の上へ。おじぎの時は「Thank you」のように高く上げる
+      R.sh.rotation.x = -1.2 - b * 1.2 + (reduce ? 0 : Math.sin(t * 2.2 + 1) * 0.05);
+      R.sh.rotation.z = 0.35 + b * 0.25;
+      R.el.rotation.x = -1.1 + b * 0.5;
+      // ジョッキはいつもまっすぐ立てる（腕の向きを打ち消す）。おじぎの時だけ少し前へ傾けて乾杯
+      R.el.updateWorldMatrix(true, false); R.el.getWorldQuaternion(qW);
+      mug.quaternion.copy(qW.invert()).multiply(qT.setFromEuler(eT.set(b * 0.35, 0, -0.1)));
+      root.position.y = reduce ? 0 : Math.abs(Math.sin(t * 2.2)) * 0.03;
+      rd.render(sc, cam);
+    }
+    requestAnimationFrame(frame);
+  }
+
+
+  function start() {
+    place();
+    loadThree().then(build).catch(function () { no3d = true; place(); });  // 立体が使えない時は丸いボタンだけ
+    if (/[?&]coach=1/.test(location.search)) setTimeout(function () { setMin(false); bow(); openPan(); }, 600);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
