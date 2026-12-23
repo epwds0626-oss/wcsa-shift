@@ -91,9 +91,9 @@
     '#coach-name{position:absolute;right:6px;bottom:2px;background:#1d1d1f;color:#fff;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;pointer-events:none;letter-spacing:.05em}' +
     '#coach-mini{position:fixed;right:10px;bottom:12px;z-index:450;display:none;width:50px;height:50px;border-radius:50%;border:2px solid #fff;background:#1d1d1f;color:#fff;font-size:22px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);padding:0}' +
     '#coach-mini.on{display:block}#coach-mini small{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);white-space:nowrap;font:700 9px sans-serif;background:#2e9d4b;color:#fff;border-radius:99px;padding:1px 6px}' +
-    '#coach-pan{position:fixed;right:8px;z-index:460;width:min(340px,calc(100vw - 16px));max-height:min(70vh,560px);display:none;flex-direction:column;background:#fff;color:#1d1d1f;border:2px solid #1d1d1f;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.22);font:400 14px/1.65 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;overflow:hidden}' +
+    '#coach-pan{position:fixed;right:8px;z-index:460;width:min(340px,calc(100vw - 16px));max-height:min(70vh,560px);display:none;flex-direction:column;background:#fff;color:#1d1d1f;border:1px solid #e0e2e1;border-radius:20px;box-shadow:0 10px 34px rgba(0,0,0,.18);font:400 14px/1.65 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;overflow:hidden}' +
     '#coach-pan.on{display:flex;animation:coach-pop .26s cubic-bezier(.22,1,.36,1)}' +
-    '#coach-pan header{position:static;height:auto;min-height:0;flex:none;flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-bottom:1px solid #e6e6ea;background:#fafafa}' +
+    '#coach-pan header{position:static;height:auto;min-height:0;flex:none;flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;display:flex;align-items:center;gap:8px;padding:6px 6px 0 16px;border:0;box-shadow:none;background:#fff}' +
     '#coach-pan header b{font-size:15px}#coach-pan header span{font-size:11px;color:#2e9d4b;font-weight:700;border:1px solid #2e9d4b;border-radius:99px;padding:0 7px}' +
     '#coach-pan header button{margin-left:auto;border:0;background:none;font-size:20px;color:#777;min-width:36px;min-height:36px;cursor:pointer}' +
     '#coach-pan header button+button{margin-left:0}' +
@@ -106,9 +106,9 @@
     '.cm-k .hd{display:block;font-size:12px;font-weight:900;margin-top:10px;color:#2e7d43}' +
     '.cm-k button{color:#1d1d1f;margin:6px 6px 0 0;min-height:32px;padding:0 12px;border-radius:99px;border:1.5px solid #1d1d1f;background:#fff;font:700 12px inherit;cursor:pointer}' +
     '.cm-k button.dr{display:block;width:100%;text-align:left;border:1px solid #cfd3d1;border-radius:10px;padding:6px 10px;margin:5px 0 0;font:700 13px/1.45 inherit;white-space:normal}.cm-k button.dr small{display:block;font-weight:400;font-size:11px;color:#5a6660}' +
-    '#coach-chips{flex:none;display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}' +
+    '#coach-chips{flex:none;display:flex;gap:6px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none}' +
     '#coach-chips button{flex:none;min-height:32px;padding:0 11px;border-radius:99px;border:1px solid #cfd3d1;background:#fff;font:700 12px inherit;cursor:pointer;color:#1d1d1f}' +
-    '#coach-f{display:flex;gap:6px;padding:8px;border-top:1px solid #e6e6ea}' +
+    '#coach-f{display:flex;gap:6px;padding:4px 10px 10px}' +
     '#coach-q{flex:1;min-height:42px;border:1.5px solid #cfd3d1;border-radius:12px;padding:0 12px;font:16px inherit}' +
     '#coach-f button{min-width:56px;border:0;border-radius:12px;background:#1d1d1f;color:#fff;font:700 14px inherit;cursor:pointer}' +
     '.cm-dots{letter-spacing:3px;color:#999}' +
@@ -120,7 +120,7 @@
   box.innerHTML = '<canvas id="coach-cv" width="' + W + '" height="' + H + '" aria-hidden="true"></canvas><div id="coach-hit" role="button" tabindex="0" aria-label="' + NAME + '。タップすると、ヒントを教えてくれます"></div><span id="coach-name">' + NAME + '</span>';
   var mini = document.createElement('button'); mini.id = 'coach-mini'; mini.type = 'button'; mini.setAttribute('aria-label', NAME + 'に聞く'); mini.innerHTML = '🙇<small>' + NAME + '</small>';
   var pan = document.createElement('section'); pan.id = 'coach-pan'; pan.setAttribute('aria-label', NAME);
-  pan.innerHTML = '<header><b>' + NAME + '</b><span>会社のことなら何でも</span><button type="button" data-c="set" aria-label="AIの設定">⚙</button><button type="button" data-c="close" aria-label="閉じる">×</button></header>' +
+  pan.innerHTML = '<header><b>' + NAME + '</b><button type="button" data-c="set" aria-label="設定">⋯</button><button type="button" data-c="close" aria-label="閉じる">×</button></header>' +
     '<div id="coach-log" aria-live="polite"></div><div id="coach-chips"></div>' +
     '<form id="coach-f"><input id="coach-q" type="text" enterkeyhint="send" placeholder="' + NAME + 'に聞いてみる" autocomplete="off"><button type="submit">聞く</button></form>';
   document.body.appendChild(box); document.body.appendChild(mini); document.body.appendChild(pan);
@@ -431,9 +431,9 @@
   }
   function showTop(d) { log.scrollTop = Math.max(0, d.offsetTop - log.offsetTop - 8); }  // 長い答えは、頭から読めるようにする
   function setChips(m) {
-    var c = ['この画面の使い方', 'ホールのマニュアル', '今日の企画', 'Musubuの新着', '試している改善', '大事なルールは？', '営業時間は？'];
-    if (m === 'challenge') c.splice(1, 0, 'CSVの取り込み方');
-    if (m === 'chosa') c.splice(1, 0, '研修費のルール');
+    // ボタンは3つまで
+    var c = { home: ['Musubuの新着', 'ホールの仕事', '今日の企画'], shift: ['今日やること', 'ホールの仕事', '使い方'], challenge: ['CSVの取り込み方', '使い方'],
+      musubu: ['お知らせ', '今日やること', '使い方'], kaizen: ['試している改善', '改善の書き方'], chosa: ['研修費のルール', '使い方'] }[m] || ['使い方', 'Musubuの新着', '今日の企画'];
     chips.innerHTML = c.map(function (t) { return '<button type="button">' + esc(t) + '</button>'; }).join('');
   }
   function tipMsg(m) {
@@ -520,7 +520,7 @@
   function aiError(e) {
     var c = e && e.code;
     if (window.console) console.warn('新米くんのAI:', c || '', e && e.message);
-    if (/^(400|401|403)$/.test(c)) return 'AIのキーが使えませんでした。右上の⚙で、キーを確かめてください。';
+    if (/^(400|401|403)$/.test(c)) return 'AIのキーが使えませんでした。右上の「⋯」で、キーを確かめてください。';
     if (c === 429) return 'AIを使える回数の上限になりました。時間をおくと、また使えます。';
     if (c >= 500) return 'GoogleのAIが混み合っています。今は、登録してある内容から答えました。';
     return 'AIにつながりませんでした。今は、登録してある内容から答えました。';
@@ -551,7 +551,7 @@
     }
     var w2 = say('<span class="cm-dots">調べています…</span>');
     Promise.all([loadNews(), loadManual(), loadDocs()]).then(function () {
-      w2.innerHTML = (localAnswer(q) || 'ごめんなさい、それはまだ勉強中です。店長か社長に聞いてみてください。<span class="s">この端末にAIのキーを入れると、もっと何でも答えられます（右上の⚙）。</span>');
+      w2.innerHTML = (localAnswer(q) || 'ごめんなさい、それはまだ勉強中です。店長か社長に聞いてみてください。<span class="s">この端末にAIのキーを入れると、もっと何でも答えられます（右上の「⋯」）。</span>');
       showTop(w2);
     });
   }
@@ -560,18 +560,15 @@
   function openPan() {
     var m = curMode();
     pan.style.bottom = (m === 'home' || m === 'shift' || m === 'challenge') && !minimized && !no3d ? (H + 14) + 'px' : '72px';
+fitPan();
     if (!pan.classList.contains('on')) {
       pan.classList.add('on');
-      if (!log.children.length || log.getAttribute('data-m') !== m) {
-        var first = !log.children.length;
-        log.setAttribute('data-m', m);
-        if (first) say('<span class="i">' + esc(greet()) + '</span>' + NAME + 'です。新米ですが、会社とアプリのことは何でも知っています。わからない事は、下の欄で聞いてください。');
-        say(tipMsg(m));
-        if (first) loadNews().then(function () { var h = ideaMsg(0); if (h) say(h); });
-      }
+      if (!log.children.length) say(esc(greet()) + '\n何を知りたいですか？');  // 開いた時は1行だけ。使い方や企画は、聞かれたら答える
       setChips(m);
     }
   }
+  function fitPan() { pan.style.maxHeight = Math.min(560, window.innerHeight - parseInt(pan.style.bottom, 10) - 12) + 'px'; }  // 画面の上にはみ出さない
+  window.addEventListener('resize', function () { if (pan.classList.contains('on')) fitPan(); });
   function closePan() { pan.classList.remove('on'); }
   function tap() { bow(); if (pan.classList.contains('on')) closePan(); else openPan(); }
   hit.addEventListener('click', tap);
