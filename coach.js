@@ -6,6 +6,8 @@
 //     答え方は2通り。(1) この中の知識（KNOW）から探す。どの端末でも動く。
 //                     (2) この端末に Gemini のキーが入っていれば、AIが知識と画面の文字を読んで答える。
 //     AIが混んでいる時は、自動で聞き直し、それでもだめなら別のモデルに替える（AI_BACKUP）。
+// ・Musubu（お知らせ・ノート・タスク・チャット）と改善（店長の提案・スタッフの気づき）も、質問された時に読んで答える。
+//     Musubu は、その端末で名前を選んでいる人にだけ答える。チャットと「スタッフ」フォルダのノートと人の名前は、AIには渡さない。
 // ・マニュアル（manual.html）の手順は、質問された時に今の内容を読んで答える。ここに書き写さなくてよい。
 //     キーは仕入帳の読み取り設定と同じ物（shiire_gemini_key）を使う。キーは端末の中だけに保存される。
 // ・知識を足す時は、下の KNOW に1行ずつ足す。k＝探す言葉、a＝答え、go＝「開く」ボタンで開くタブ。
@@ -26,12 +28,12 @@
     home:     { n: 'ホーム', tip: ['上のカードから、よく使うページへすぐ行けます。', '「今日の言葉」は毎日かわります。朝礼のひと言に使えます。'] },
     shift:    { n: 'シフト', go: 'shift', tip: ['カレンダーで自分の出勤日を確かめられます。', '希望はメモに時間（例：11時〜）まで書くと、シフトに反映しやすくなります。', 'カレンダーの下の勉強会「1%の力」も読んでみてください。ムダを1%減らすと、修理や新商品や給料に回せます。'] },
     challenge:{ n: 'チャレンジ', go: 'challenge', tip: ['売上・デザート・客単価の目標と、今の進み具合が見られます。', '売上CSVの差分取込では、いつも1つ目のOK（差分取込）を押します。2つ目を押すと日曜の列に全部足されて、数字が壊れます。'] },
-    musubu:   { n: 'Musubu', go: 'musubu', tip: ['チームの連絡はここで。どんな変更も、Musubuとグループで共有します。'] },
+    musubu:   { n: 'Musubu', go: 'musubu', tip: ['チームの連絡はここで。どんな変更も、Musubuとグループで共有します。', 'お知らせ＝全員に伝えること。ノート＝手順や決まりを残すもの。タスク＝だれが・いつまでに。チャット＝ふだんの連絡です。', 'ノートを読んだら「確認」を押すと、読んだことがみんなに伝わります。', '左の「検索」で、ノート・タスク・お知らせをまとめて探せます。'] },
     shikomi:  { n: '仕込み', go: 'shikomi', tip: ['仕込みを始める前に、内容・優先順位・数量・何時までにやるかを書きます。', '書いた表は、そのまま引き継ぎのシートになります。'] },
     labor:    { n: '日別人件費', go: 'labor', tip: ['管理者向けのページです。パスワードで守られています。'] },
     nippo:    { n: '日報', go: 'nippo', tip: ['店長の1日の報告です。いちばん大事なのは改善の提案です。', '効果があって定着した改善は、マニュアルに「改善の結果」として入ります。'] },
     shiire:   { n: '仕入帳', go: 'shiire', tip: ['仕入れた品・数量・単価を記録します。文字でも写真でも入れられます。', '単価は、単価表と前回の値段から自動で入ります。'] },
-    kaizen:   { n: '改善', go: 'kaizen', tip: ['気づいたことを書くページです。小さなことでも大歓迎です。'] },
+    kaizen:   { n: '改善', go: 'kaizen', tip: ['気づいたことを書くページです。小さなことでも大歓迎です。', '「✍️ 気づいたことを書く」を押し、店・名前・気づいたことを書いて送ります。', '流れは、気づき → 店長が改善提案にする → 試す → 結果を書く、の順です。', '上の四角（判断待ち・試している・効果あり など）を押すと、その状態だけ見られます。'] },
     chosa:    { n: '市場調査', go: 'chosa', tip: ['ほかの店で気づいたことを共有します。投稿は自由で、勤務ではありません。', '全部の項目が必須です。いちばん大事なのは「取り入れるべきこと」です。'] },
     column:   { n: 'コラム', go: 'column', tip: ['1日1本、飲食の経営・サービス・料理の学びが増えていきます。'] },
     hint:     { n: 'ヒント帳', go: 'hint', tip: ['ほかの店の新しい料理やサービスと、本店・マルコで試せる企画が毎朝ふえます。'] },
@@ -101,7 +103,9 @@
     '.cm-k .t{display:block;font-size:11px;font-weight:900;color:#c4213a}.cm-k .i{display:block;font-size:15px;font-weight:900;line-height:1.4;margin:2px 0}' +
     '.cm-k .s{display:block;font-size:12px;color:#5a6660;margin-top:4px}' +
     '.cm-k .st{display:block;border-top:1px solid #dde1df;padding:5px 0;margin-top:4px}.cm-k .st b{display:block;font-size:12px;color:#2e7d43}.cm-k .st em{display:block;font-style:normal;font-size:12px;color:#a3322f}' +
+    '.cm-k .hd{display:block;font-size:12px;font-weight:900;margin-top:10px;color:#2e7d43}' +
     '.cm-k button{color:#1d1d1f;margin:6px 6px 0 0;min-height:32px;padding:0 12px;border-radius:99px;border:1.5px solid #1d1d1f;background:#fff;font:700 12px inherit;cursor:pointer}' +
+    '.cm-k button.dr{display:block;width:100%;text-align:left;border:1px solid #cfd3d1;border-radius:10px;padding:6px 10px;margin:5px 0 0;font:700 13px/1.45 inherit;white-space:normal}.cm-k button.dr small{display:block;font-weight:400;font-size:11px;color:#5a6660}' +
     '#coach-chips{flex:none;display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}' +
     '#coach-chips button{flex:none;min-height:32px;padding:0 11px;border-radius:99px;border:1px solid #cfd3d1;background:#fff;font:700 12px inherit;cursor:pointer;color:#1d1d1f}' +
     '#coach-f{display:flex;gap:6px;padding:8px;border-top:1px solid #e6e6ea}' +
@@ -136,8 +140,8 @@
     return 'shift';
   }
   function screenText(m) {
-    // AIに渡す画面の文字。お金や人件費のページは渡さない。
-    if (/^(labor|nippo|shiire|challenge)$/.test(m)) return '';
+    // AIに渡す画面の文字。お金や人件費のページ、人の名前が並ぶページ（改善・市場調査・Musubu）は渡さない。
+    if (/^(labor|nippo|shiire|challenge|kaizen|chosa|musubu)$/.test(m)) return '';
     try {
       var el = m === 'home' ? document.getElementById('home-screen') : m === 'shift' || m === 'challenge' ? document.body : null;
       if (!el) { var f = document.querySelector('#' + m + '-wrapper iframe'); el = f && f.contentDocument && f.contentDocument.body; }
@@ -279,6 +283,145 @@
     }, 250);
   }
 
+  // ---------- Musubu と改善（みんなが書いた中身を読む） ----------
+  var DOCS = null, docAt = 0, docP = null, musubuOK = false;
+  var STL = { '提案': '判断待ち', '採用・試行中': '試している', '効果あり（定着）': '効果あり', '効果なし（やめる）': '効果なし', '保留': '保留', '見送り': '見送り' };
+  var SECRET = /パスワード|パスコード|暗証番号|口座番号|ログインID/i;
+  function arr(v) { return (Array.isArray(v) ? v : Object.keys(v || {}).map(function (k) { return v[k]; })).filter(Boolean); }
+  function md(ts) { var d = new Date(ts); return (d.getMonth() + 1) + '/' + d.getDate(); }
+  function loadDocs() {
+    var me = store('musubu_username');
+    if (DOCS && Date.now() - docAt < 180000 && musubuOK === !!me) return Promise.resolve(DOCS);
+    if (docP) return docP;
+    musubuOK = !!me;
+    var out = [], bad = 0;
+    function get(q) { return wait(Promise.resolve().then(function () { return q(firebase.database()).once('value'); }), 10000).then(function (x) { return x.val() || {}; }).catch(function () { bad++; return {}; }); }
+    var jobs = [get(function (d) { return d.ref('kaizen_notes').orderByKey().limitToLast(300); }).then(function (v) {
+      arr(v).forEach(function (n) { if (n.text) out.push({ src: 'kaizen', kind: '気づき', sh: n.shop === 'marco' ? 'marco' : 'enya', title: String(n.text).slice(0, 40), body: n.text + (n.idea ? '\nこうしたら：' + n.idea : ''), meta: md(n.at || 0) + '　' + (n.picked && n.picked.k && !n.picked.skip ? '店長が改善提案にしました' : n.picked && n.picked.skip ? '店長が読みました' : '店長が読むのを待っています'), ts: n.at || 0, find: String(n.text).slice(0, 12), ai: true }); });
+    })];
+    ['enya', 'marco'].forEach(function (sh) {
+      // 日報からは改善提案だけを取り出す。数字や「社長への情報共有」は使わない
+      jobs.push(get(function (d) { return d.ref('nippo/' + sh).orderByKey().limitToLast(400); }).then(function (v) {
+        Object.keys(v).forEach(function (k) {
+          if (!/^\d{8}$/.test(k)) return;
+          arr((v[k] || {}).proposals).forEach(function (p) {
+            if (!p.title) return; var st = STL[p.status] || '判断待ち';
+            out.push({ src: 'kaizen', kind: '改善提案', sh: sh, st: st, title: p.title, ts: new Date(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8)).getTime(), meta: st + '　' + (+k.slice(4, 6)) + '/' + (+k.slice(6, 8)) + 'の提案', find: p.title, ai: true,
+              body: [['何が起きたか', p.problem], ['どう変える', p.idea], ['なぜ', p.cause], ['ねらい', p.effect], ['結果', p.result], ['代表から', p.decisionNote]].filter(function (x) { return x[1]; }).map(function (x) { return x[0] + '：' + x[1]; }).join('\n') });
+          });
+        });
+      }));
+      if (!me) return;
+      var b = 'stock/' + sh + '/';
+      jobs.push(get(function (d) { return d.ref(b + 'notices'); }).then(function (v) { arr(v).forEach(function (n, i) { out.push({ src: 'musubu', kind: 'お知らせ', sh: sh, title: n.title || '', body: n.body || '', meta: (n.kind === 'important' ? '重要　' : '') + (n.date || ''), imp: n.kind === 'important', ts: i, ai: true }); }); }));
+      jobs.push(get(function (d) { return d.ref(b + 'notes'); }).then(function (v) { arr(v).forEach(function (n) {
+        var c = arr(n.comments).map(function (x) { return x.text; }).filter(Boolean);
+        out.push({ src: 'musubu', kind: 'ノート', sh: sh, id: n.id, title: n.title || '', body: (n.body || '') + (c.length ? '\n返信：' + c.join('／') : ''), meta: (n.important ? '重要　' : '') + (n.date || ''), imp: !!n.important, ts: n.seq || 0, ai: n.folder !== 'staff' });
+      }); }));
+      jobs.push(get(function (d) { return d.ref(b + 'tasks'); }).then(function (v) { arr(v).forEach(function (t, i) {
+        var m = /^(\d+)\/(\d+)$/.exec(t.due || ''), over = m && !t.done && new Date(new Date().getFullYear(), +m[1] - 1, +m[2] + 1) <= new Date();
+        out.push({ src: 'musubu', kind: 'タスク', sh: sh, title: t.text || '', body: '', done: !!t.done, over: !!over, meta: (t.done ? '完了' : over ? '期限切れ' : 'まだ') + (t.due && t.due !== '-' ? '　期限 ' + t.due : ''), who: t.assign || '', ts: i, ai: true });
+      }); }));
+      jobs.push(get(function (d) { return d.ref(b + 'chat').limitToLast(50); }).then(function (v) { arr(v).forEach(function (m) { if (m.text) out.push({ src: 'musubu', kind: 'チャット', sh: sh, title: String(m.text).slice(0, 40), body: m.text, meta: md(m.ts || 0) + ' ' + (m.time || ''), who: m.user || '', ts: m.ts || 0, ai: false }); }); }));
+    });
+    docP = Promise.all(jobs).then(function () {
+      docP = null; DOCS = out.filter(function (d) { return !SECRET.test(d.title + d.body); });
+      docAt = bad ? 0 : Date.now();   // 読めなかった物があれば、次の質問で読み直す
+      DOCS.bad = bad; return DOCS;
+    });
+    return docP;
+  }
+  var LISTW = /改善|カイゼン|気づき|気付き|提案|Musubu|ムスブ|むすぶ|お知らせ|知らせ|連絡事項|連絡|チャット|会話|タスク|やること|ノート|ページ|一覧|最近|最新|新しい|新着|今日|未読|未完了|期限切れ|期限|残って|残り|状況|まとめ|試している|試してる|試し中|試行中|効果あり|効果なし|効果|判断待ち|保留|見送り|うまくいった|結果|ある|ない|全部|みんな|スタッフ|店長|出て|いる|こと|もの|から|書いて|届いて/gi;
+  function docWords(q) { return words(q.replace(LISTW, ' ')); }
+  function docKind(q) {
+    if (/改善|カイゼン|気づき|気付き|試している|試してる|効果(あり|なし)/i.test(q)) return 'kaizen';
+    if (/お知らせ/.test(q)) return 'お知らせ';
+    if (/タスク|やること/.test(q)) return 'タスク';
+    if (/チャット/.test(q)) return 'チャット';
+    if (/ノート/.test(q) && !/マニュアル/.test(q)) return 'ノート';
+    if (/Musubu|ムスブ|むすぶ|連絡事項|新しい連絡|最近の連絡/i.test(q)) return 'musubu';
+    return '';
+  }
+  function inKind(d, k) { return !k || d.src === k || d.kind === k; }
+  function findDocs(q) {
+    var ws = docWords(q), k = docKind(q), sh = /マルコ/.test(q) ? 'marco' : /本店|えんや/.test(q) ? 'enya' : '', here = askShop(q);
+    if (!ws.length && !k) { var one = /^[^一-龥]*([一-龥])[^一-龥]*$/.exec(q); if (one) ws = [one[1]]; }  // 「氷」のような1文字
+    if (!ws.length) return [];
+    return (DOCS || []).map(function (d) {
+      if (!inKind(d, k) || (sh && d.sh !== sh)) return null;
+      var sc = 0, all = true;
+      ws.forEach(function (w) { var a = d.title.indexOf(w) >= 0 ? 5 + w.length : d.body.indexOf(w) >= 0 ? 2 : 0; if (!a) all = false; sc += a; });
+      if (!sc) return null;
+      return { d: d, sc: sc + (all ? 4 : 0) + (d.sh === here ? 1 : 0) + (d.kind === 'チャット' ? -1 : 0) - (d.done ? 2 : 0), all: all };
+    }).filter(Boolean).sort(function (a, b) { return (b.all - a.all) || (b.sc - a.sc) || (b.d.ts - a.d.ts); });
+  }
+  var REG = [];  // ボタンと中身のひも付け。読み直しても、前のボタンが別の物を開かないようにする
+  function rid(d) { if (d.rid === undefined) d.rid = REG.push(d) - 1; return d.rid; }
+  var shopL = { enya: '本店', marco: 'マルコ' };
+  function docRow(d) { return '<button type="button" class="dr" data-doc="' + rid(d) + '"><small>' + esc(shopL[d.sh] + '・' + d.kind + '　' + d.meta) + '</small>' + esc(d.title) + '</button>'; }
+  function docHTML(d) {
+    return '<span class="t">' + esc((d.src === 'kaizen' ? '改善' : 'Musubu') + '・' + shopL[d.sh] + '・' + d.kind) + '</span>' + (d.kind === 'チャット' || d.kind === '気づき' ? '' : '<span class="i">' + esc(d.title) + '</span>') +
+      esc(d.body || '') + '<span class="s">' + esc(d.meta + (d.who ? '　' + d.who : '')) + '</span><button type="button" data-docopen="' + rid(d) + '">' + (d.src === 'kaizen' ? '改善' : 'Musubu') + 'で見る</button>';
+  }
+  function needName() { return 'Musubuの中身は、名前を選んだ人だけが見られます。Musubuを開いて、自分の名前を選んでから、もう一度聞いてください。<button type="button" data-go="musubu">「Musubu」を開く</button>'; }
+  function badNote() { return DOCS && DOCS.bad ? '<span class="s">電波が弱く、読めなかった所があります。もう一度聞くと読み直します。</span>' : ''; }
+  // 「お知らせは？」「試している改善は？」のように、一覧を聞かれた時の答え
+  function listAnswer(q) {
+    var k = docKind(q); if (!k || docWords(q).length || /書き方|どこ|(^|[^こ])とは|やり方|方法/.test(q)) return null;
+    if (k !== 'kaizen' && !musubuOK) return needName();
+    var both = k === 'kaizen' && !/本店|えんや|マルコ/.test(q), sh = askShop(q);
+    var L = DOCS.filter(function (d) { return inKind(d, k) && (both || d.sh === sh); }), name = both ? '本店・マルコ' : shopL[sh];
+    function top(a, n) { return a.slice().sort(function (x, y) { return ((y.imp ? 1 : 0) - (x.imp ? 1 : 0)) || (y.ts - x.ts); }).slice(0, n); }
+    function sec(t, a, n) { return a.length ? '<span class="hd">' + esc(t) + '　' + a.length + '件</span>' + top(a, n).map(docRow).join('') : ''; }
+    function of(x) { return L.filter(function (d) { return d.kind === x; }); }
+    var h = '';
+    if (k === 'kaizen') {
+      var want = /試し|試行|試す/.test(q) ? '試している' : /効果なし/.test(q) ? '効果なし' : /効果|うまくいった|結果/.test(q) ? '効果あり' : /判断待ち/.test(q) ? '判断待ち' : /保留/.test(q) ? '保留' : /見送り/.test(q) ? '見送り' : '';
+      var ps = of('改善提案'), only = /気づき|気付き/.test(q);
+      (want ? [want] : only ? [] : ['試している', '効果あり', '判断待ち']).forEach(function (s) { h += sec(s, ps.filter(function (d) { return d.st === s; }), want ? 8 : 3); });
+      if (!want) h += sec('スタッフの気づき', of('気づき'), only ? 8 : 3);
+      return '<span class="i">' + esc(name) + 'の改善' + (want ? '（' + want + '）' : '') + '</span>' + (h || '今は、当てはまるものがありません。') + badNote() + '<button type="button" data-go="kaizen">「改善」を開く</button>';
+    }
+    var open = of('タスク').filter(function (d) { return !d.done && (!/期限切れ/.test(q) || d.over); }).sort(function (a, b) { return b.over - a.over; });
+    if (k === 'タスク') h = open.length ? '<span class="hd">' + (/期限切れ/.test(q) ? '期限切れ' : 'まだ終わっていないタスク') + '　' + open.length + '件</span>' + open.slice(0, 8).map(docRow).join('') : '';
+    else if (k === 'musubu') h = sec('お知らせ', of('お知らせ'), 3) + (open.length ? '<span class="hd">まだのタスク　' + open.length + '件</span>' + open.slice(0, 3).map(docRow).join('') : '') + sec('新しいノート', of('ノート'), 3) + sec('最近のチャット', of('チャット'), 4);
+    else h = sec(k, L, 8);
+    return '<span class="i">' + esc(name) + 'のMusubu</span>' + (h || '今は、当てはまるものがありません。') + badNote() + '<button type="button" data-go="musubu">「Musubu」を開く</button>';
+  }
+  function docAnswer(q) {   // 言葉で探した時の答え
+    var a = findDocs(q); if (!a.length) return null;
+    if (a.length === 1) return docHTML(a[0].d);
+    return docHTML(a[0].d) + '<span class="hd">ほかにも見つかりました</span>' + a.slice(1, 5).map(function (x) { return docRow(x.d); }).join('');
+  }
+  function docMore(q) {   // ほかの答えの下に、関係のある書きこみを添える
+    var a = findDocs(q).filter(function (x) { return x.all; }).slice(0, 3);
+    return a.length ? '<span class="hd">Musubu・改善にもあります</span>' + a.map(function (x) { return docRow(x.d); }).join('') : '';
+  }
+  function docText(q) {   // AIに渡す文字。名前とチャットは渡さない
+    var k = docKind(q), a = findDocs(q).map(function (x) { return x.d; }), t = '';
+    if (k && a.length < 5) a = a.concat(DOCS.filter(function (d) { return inKind(d, k) && a.indexOf(d) < 0 && !d.done; }).sort(function (x, y) { return y.ts - x.ts; }).slice(0, 12));
+    a.filter(function (d) { return d.ai; }).slice(0, 14).some(function (d) {
+      var x = '■' + shopL[d.sh] + '・' + d.kind + '「' + d.title + '」（' + d.meta + '）\n' + (d.body || '').slice(0, 900) + '\n';
+      if (t.length + x.length > 7000) return true; t += x; return false;
+    });
+    return t;
+  }
+  function openDoc(d) {
+    if (d.src === 'musubu') {
+      openTab('musubu');
+      setTimeout(function () { try { if (typeof MSS === 'function') MSS(d.sh); var v = { 'お知らせ': 'notice', 'ノート': 'notes', 'タスク': 'tasks', 'チャット': 'chat' }[d.kind]; MSV(v); if (d.kind === 'ノート' && d.id) setTimeout(function () { try { MopenNote(d.id); } catch (e) {} }, 500); } catch (e) {} }, 300);
+      return;
+    }
+    openTab('kaizen'); var n = 0;
+    setTimeout(function () {
+      var iv = setInterval(function () {
+        var f = document.getElementById('kaizen-frame'), w = f && f.contentWindow; n++;
+        try { if (w && w.state && w.state.loaded && w.document.getElementById('q')) { clearInterval(iv); w.state.shop = 'all'; w.state.status = null; w.state.q = d.find; w.render(); } } catch (e) { clearInterval(iv); }
+        if (n > 60) clearInterval(iv);
+      }, 250);
+    }, 500);
+  }
+
   // ---------- 会話 ----------
   var hist = [];  // AIに渡す直近の会話
   function say(html, who) {
@@ -288,7 +431,7 @@
   }
   function showTop(d) { log.scrollTop = Math.max(0, d.offsetTop - log.offsetTop - 8); }  // 長い答えは、頭から読めるようにする
   function setChips(m) {
-    var c = ['この画面の使い方', 'ホールのマニュアル', '今日の企画', '大事なルールは？', '営業時間は？'];
+    var c = ['この画面の使い方', 'ホールのマニュアル', '今日の企画', 'Musubuの新着', '試している改善', '大事なルールは？', '営業時間は？'];
     if (m === 'challenge') c.splice(1, 0, 'CSVの取り込み方');
     if (m === 'chosa') c.splice(1, 0, '研修費のルール');
     chips.innerHTML = c.map(function (t) { return '<button type="button">' + esc(t) + '</button>'; }).join('');
@@ -299,6 +442,19 @@
   }
 
   function localAnswer(q) {
+    if (docKind(q)) {
+      if (docKind(q) !== 'kaizen' && !musubuOK && docWords(q).length) return needName();
+      var da = docAnswer(q); if (da) return da;
+    }
+    // 題名が質問とぴったり合う書きこみは、一般の説明より先に出す
+    var t = findDocs(q)[0], tw = docWords(q);
+    if (t && t.all && !/マニュアル|手順|原価|人件費|利益|給料|時給|売上|売り上げ/.test(q) && tw.length && tw.every(function (w) { return t.d.title.indexOf(w) >= 0; }) &&
+      (tw.length >= 2 || (tw[0].length >= 3 && !KNOW.some(function (x) { return x.k.indexOf(tw[0]) >= 0; })))) return docAnswer(q);
+    var base = baseAnswer(q);
+    if (base) return base + (/社内の数字は/.test(base) ? '' : docMore(q));
+    return docAnswer(q);
+  }
+  function baseAnswer(q) {
     var man = findManual(q), wantMan = WANT.test(q);
     // 社内の数字は答えない
     if (/原価|人件費|利益|給料|時給|売上|売り上げ/.test(q) && !/CSV|取り?込|チャレンジ/.test(q)) return '売上や原価などの社内の数字は、ぼくからはお答えできません。店長か社長に聞いてみてください。';
@@ -326,9 +482,10 @@
     var a = ideas().slice(0, 6).map(function (x) { return '・' + x.idea + '：' + x.hint; }).join('\n');
     var sys = 'あなたは飲食店の社内アプリ「WCSA」に住むキャラクター「' + NAME + '」です。新米だけど、会社とアプリのことは何でも知っています。\n' +
       '話し方：明るく、ていねい。やさしい言葉で短い文。答えは3〜5文。最後に、次にできる行動を1つ。手順やマニュアルを聞かれた時は、下の「マニュアル」の中身を、時間の順に1行ずつ書く（10行まで）。「マニュアルを見てください」だけで終わらせない。*や#の記号は使わない。\n' +
-      '守ること：下の「知識」「マニュアル」「画面の文字」にあることを根拠に答える。食い違う時は「現場ルール」と「知識」を優先する。わからない事は作らずに「わかりません。店長か社長に聞いてみてください」と言う。売上・原価・人件費などの社内の数字や、人の個人的なことは答えない。\n' +
+      '守ること：下の「知識」「マニュアル」「書きこみ」「画面の文字」にあることを根拠に答える。食い違う時は「現場ルール」と「知識」を優先する。わからない事は作らずに「わかりません。店長か社長に聞いてみてください」と言う。売上・原価・人件費などの社内の数字や、人の個人的なことは答えない。\n' +
       '今見ている店：' + shopName() + '。今の画面：' + ((TABS[m] || {}).n || m) + '。\n\n【知識】\n' + knowText() +
       '\n\n【マニュアル（質問に近い所）】\n' + (manText(q) || '（なし）') +
+      '\n\n【Musubu・改善の書きこみ（質問に近い所。チャットは入っていない）】\n' + (docText(q) || '（なし）') +
       '\n\n【ヒント帳の今日の企画（' + shopName() + '）】\n' + a + '\n\n【アプリのタブ】\n' + Object.keys(TABS).map(function (k) { return TABS[k].n; }).join('、') +
       '\n\n【画面の文字】\n' + (screenText(m) || '（なし）');
     var body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: hist.concat([{ role: 'user', parts: [{ text: q }] }]), generationConfig: { temperature: 0.4, maxOutputTokens: 4000 } });
@@ -373,19 +530,27 @@
     q = String(q || '').trim(); if (!q) return;
     say(q, 'u'); bow();
     var m = curMode();
-    if (/使い方|この画面|ここは|何ができ/.test(q)) { say(tipMsg(m)); return; }
+    if (/使い方|この画面|ここは|何ができ|書き方/.test(q)) {
+      var q2 = q.replace(/ムスブ|むすぶ/g, 'Musubu').toLowerCase(), tk = Object.keys(TABS).filter(function (k) { return q2.indexOf(TABS[k].n.toLowerCase()) >= 0; })[0];
+      if (tk || !/書き方/.test(q)) { say(tipMsg(tk || m) + (tk && tk !== m && TABS[tk].go ? '<br><button type="button" data-go="' + TABS[tk].go + '">「' + esc(TABS[tk].n) + '」を開く</button>' : '')); return; }
+    }
+    if (docKind(q) && !docWords(q).length && !/どこ|(^|[^こ])とは|やり方|方法/.test(q)) {
+      var w0 = say('<span class="cm-dots">読んでいます…</span>');
+      loadDocs().then(function () { w0.innerHTML = listAnswer(q); showTop(w0); }); return;
+    }
     if (/企画|ヒント|アイデア|アイディア/.test(q) && q.length < 12) { loadNews().then(function () { say(ideaMsg(0) || 'ヒント帳の企画は、まだありません。'); }); return; }
     if (store(KEY_AI)) {
       var w = say('<span class="cm-dots">考えています…</span>');
-      Promise.all([loadNews(), loadManual()]).then(function () { return aiAnswer(q, m, function () { w.innerHTML = '<span class="cm-dots">混み合っています。もう一度聞いています…</span>'; }); }).then(function (t) {
+      Promise.all([loadNews(), loadManual(), loadDocs()]).then(function () { return aiAnswer(q, m, function () { w.innerHTML = '<span class="cm-dots">混み合っています。もう一度聞いています…</span>'; }); }).then(function (t) {
         w.textContent = t;
         var f = findManual(q)[0]; if (f && f.strong) w.insertAdjacentHTML('beforeend', '<br><button type="button" data-open="' + MAN.indexOf(f.p) + '">マニュアルで見る</button>');
+        w.insertAdjacentHTML('beforeend', docMore(q));
         w.scrollIntoView({ block: 'nearest' }); })
         .catch(function (e) { var l = localAnswer(q); w.innerHTML = (l || 'ごめんなさい、今は答えられませんでした。') + '<span class="s">' + esc(aiError(e)) + '</span>'; showTop(w); });
       return;
     }
     var w2 = say('<span class="cm-dots">調べています…</span>');
-    Promise.all([loadNews(), loadManual()]).then(function () {
+    Promise.all([loadNews(), loadManual(), loadDocs()]).then(function () {
       w2.innerHTML = (localAnswer(q) || 'ごめんなさい、それはまだ勉強中です。店長か社長に聞いてみてください。<span class="s">この端末にAIのキーを入れると、もっと何でも答えられます（右上の⚙）。</span>');
       showTop(w2);
     });
@@ -420,6 +585,8 @@
     var mk = b.getAttribute('data-man'), ok = b.getAttribute('data-open');
     if (mk !== null) { var mp = MAN[+mk], mh = b.getAttribute('data-h'); showTop(say(manHTML(mp, mh ? mp.man.filter(function (x) { return x.h === mh; })[0] : null))); }
     else if (ok !== null) openManual(MAN[+ok]);
+    else if (b.hasAttribute('data-doc')) showTop(say(docHTML(REG[+b.getAttribute('data-doc')])));
+    else if (b.hasAttribute('data-docopen')) openDoc(REG[+b.getAttribute('data-docopen')]);
     else if (g) openTab(g);
     else if (c === 'close') closePan();
     else if (c === 'idea') { bow(); say(ideaMsg(1)); }
