@@ -1320,7 +1320,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
 <!-- ===== /お通し小鉢帳 ===== -->
 <!-- ===== マニュアルノート ===== -->
 <div id="manual-wrapper" style="display:none;position:fixed;top:82px;left:0;right:0;bottom:0;z-index:50;overflow:hidden;background:#eef1f3;">
-  <iframe id="manual-frame" src="manual.html?v=20261223" style="width:100%;height:100%;border:none;background:#eef1f3" loading="lazy"></iframe>
+  <iframe id="manual-frame" src="manual.html?v=20261225" style="width:100%;height:100%;border:none;background:#eef1f3" loading="lazy"></iframe>
 </div>
 <!-- ===== /マニュアルノート ===== -->
 <!-- ===== 今日の仕込み ===== -->
@@ -2245,6 +2245,7 @@ window.MRN=function(){
       <div class="mnprev">${Mesc(n.body)}</div>
       <div class="mnfooter">
         <span>${n.date||Mtd()}</span>
+        ${window.wcsaNoteManual&&window.wcsaNoteManual.has(Mst,n.title)?'<span style="color:#173a63;font-weight:700">📘 マニュアル</span>':''}
         <span class="mpin-ico" onclick="event.stopPropagation();MtogglePin('${n.id}')">${n.pinned?'📌':'☆'}</span>
         <span class="mread-pill ${isMyRead?'mread':'munread'}" onclick="event.stopPropagation();MtoggleRead('${n.id}')">${isMyRead?'確認済':'未確認'} ${readers.length>0?readers.length+'名':''}</span>
         ${cmts>0?`<span class="mcmt-count">💬 ${cmts}</span>`:''}
@@ -2262,6 +2263,7 @@ function MloadND(n){
   document.getElementById('mnd-num').textContent='#'+String(n.seq||1).padStart(3,'0');
   document.getElementById('mnd-title').value=n.title||'';
   document.getElementById('mnd-body').value=n.body||'';
+  if(window.wcsaNoteManual)window.wcsaNoteManual.show(Mst,n);   // マニュアルと同じ手順のノートは、マニュアルの今の内容を出す
   // 【R8.12.7】写真はノート本体ではなく stock_media/{店}/{ノートID} に置く。開いた時だけ読み、一度読んだら覚えておく
   const mk=Mst+'/'+n.id;
   const setMedia=arr=>{window.MnoteMedia=(arr||[]).map(m=>({data:m.data,type:m.type,name:m.name||'',isImg:m.type&&m.type.startsWith('image/'),isVid:m.type&&m.type.startsWith('video/'),isPdf:m.type==='application/pdf'}));MnoteMedia=window.MnoteMedia;window.MnoteMediaFor=mk;window.MnoteMediaDirty=false;MrenderNoteMediaPreview();};
@@ -8477,6 +8479,6 @@ window.onload = function() {
 };
 </script>
 <script src="intro-space.js?v=20261220"></script>
-<script src="coach.js?v=20261224b"></script>
+<script src="coach.js?v=20261225"></script>
 
 </html>

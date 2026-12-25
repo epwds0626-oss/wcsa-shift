@@ -75,7 +75,7 @@
   ];
   Object.keys(TABS).forEach(function (m) {
     var t = TABS[m]; if (!t.go) return;
-    KNOW.push({ k: [t.n, t.n + 'の使い方', t.n + 'はどこ'], a: '「' + t.n + '」のページです。' + t.tip.join(''), go: t.go });
+    KNOW.push({ k: [t.n, t.n + 'の使い方', t.n + 'はどこ'], a: '「' + t.n + '」のページです。' + t.tip.join(''), go: t.go, tab: 1 });
   });
 
   function knowText() {
@@ -124,6 +124,8 @@
     '.cm-k .t{display:block;font-size:11px;font-weight:900;color:#c4213a}.cm-k .i{display:block;font-size:15px;font-weight:900;line-height:1.4;margin:2px 0}' +
     '.cm-k .s{display:block;font-size:12px;color:#5a6660;margin-top:4px}' +
     '.cm-k .st{display:block;border-top:1px solid #dde1df;padding:5px 0;margin-top:4px}.cm-k .st b{display:block;font-size:12px;color:#2e7d43}.cm-k .st em{display:block;font-style:normal;font-size:12px;color:#a3322f}' +
+    '#mnd-manual{font-size:15px;line-height:1.75;color:var(--mtext,#1d1d1f);padding:4px 0 10px}#mnd-manual p{margin:3px 0;white-space:pre-wrap}#mnd-manual .nm-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#e8f0fb;color:#173a63;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:14px}#mnd-manual .nm-h b{flex:1 1 220px}' +
+    '#mnd-manual .nm-h button{min-height:38px;border:1px solid #9db8d8;background:#fff;color:#173a63;border-radius:8px;padding:0 12px;font:700 13px sans-serif;cursor:pointer}#mnd-manual .nm-c{border-top:1px solid var(--mborder,#ddd);padding:9px 0}#mnd-manual .w{color:#a3322f}#mnd-manual .nm-k{background:#e9f6ef;color:#123;border-radius:10px;padding:9px 12px;margin:8px 0}' +
     '.cm-k .hd{display:block;font-size:12px;font-weight:900;margin-top:10px;color:#2e7d43}' +
     '.cm-k button{color:#1d1d1f;margin:6px 6px 0 0;min-height:32px;padding:0 12px;border-radius:99px;border:1.5px solid #1d1d1f;background:#fff;font:700 12px inherit;cursor:pointer}' +
     '.cm-k button.dr{display:block;width:100%;text-align:left;border:1px solid #cfd3d1;border-radius:10px;padding:6px 10px;margin:5px 0 0;font:700 13px/1.45 inherit;white-space:normal}.cm-k button.dr small{display:block;font-weight:400;font-size:11px;color:#5a6660}' +
@@ -240,7 +242,7 @@
 
   // ---------- マニュアル（manual.html の中身を読む） ----------
   // 編集した内容は Firebase の manualv2、元の内容と現場ルールは manual.html にある。質問された時に1回だけ読む。
-  var MAN = null, manP = null;
+  var MAN = null, manP = null, KZP = null;  // KZP：改善をどの項目に入れるかを決める関数（manual.html の kzPlace）
   var SECN = { hall: 'ホール', kitchen: 'キッチン', ops: 'オペレ' };
   function wait(p, ms) { return Promise.race([p, new Promise(function (ok, ng) { setTimeout(function () { ng(new Error('時間切れ')); }, ms); })]); }
   function clean(t) { return String(t == null ? '' : t).replace(/（(例|仮)[：）][^（）]*様[^（）]*）/g, '').replace(/^（仮）/, '').replace(/[、／]?[^、。／\n]*原価[約￥]?[0-9０-９][^、。／\n]*/g, '').replace(/[^。]*0626[^。]*。/g, '').trim(); }
@@ -249,7 +251,7 @@
     if (manP) return manP;
     var base = wait(fetch('manual.html').then(function (r) { if (!r.ok) throw r.status; return r.text(); }), 20000).then(function (t) {
       function cut(a, b) { var i = t.indexOf(a), j = t.indexOf(b, i); if (i < 0 || j < 0) throw new Error('マニュアルの形が変わりました'); return t.slice(i, j); }
-      return new Function(cut('var DEFAULTS={', 'var state={') + '\n' + cut('var RULES=[', 'function renderRules') + '\nreturn {d:DEFAULTS,r:RULES};')();
+      return new Function(cut('var DEFAULTS={', 'var state={') + '\n' + cut('var RULES=[', 'function renderRules') + '\nreturn {d:DEFAULTS,r:RULES,k:kzPlace};')();
     }).catch(function () { return { d: {}, r: [] }; });
     var fb = [];
     ['enya', 'marco'].forEach(function (sh) { ['hall', 'kitchen', 'ops'].forEach(function (sec) {
@@ -257,13 +259,13 @@
         .then(function (x) { var v = x.val(); return { sh: sh, sec: sec, p: v && v.positions }; }).catch(function () { return { sh: sh, sec: sec }; }));
     }); });
     manP = Promise.all([base, Promise.all(fb)]).then(function (a) {
-      var out = [];
+      var out = []; KZP = a[0].k || null;
       a[1].forEach(function (f) {
         var arr = f.p || ((a[0].d[f.sh] || {})[f.sec]) || [];
         (Array.isArray(arr) ? arr : Object.keys(arr).map(function (k) { return arr[k]; })).forEach(function (p, i) {
           // 原価・防犯・常連様の話は、社内の情報なので新米くんは話さない
           if (!p || !p.name || /未登録|原価|コスト/.test(p.name)) return;
-          out.push({ sh: f.sh, sec: f.sec, i: i, name: p.name, draft: /（仮）/.test(p.note || ''), note: clean(p.note),
+          out.push({ sh: f.sh, sec: f.sec, i: i, name: p.name, raw: p, draft: /（仮）/.test(p.note || ''), note: clean(p.note),
             tl: (p.timeline || []).filter(Boolean).map(function (t) { return { time: t.time || '', task: clean(t.task), caution: clean(t.caution), limit: clean(t.limit) }; }),
             man: (p.manual || []).filter(function (m) { return m && !/常連|防犯|原価/.test(m.h || ''); }).map(function (m) { return { h: m.h || '', body: clean(m.body) }; }) });
         });
@@ -278,13 +280,16 @@
   function words(q) {
     ALIAS.forEach(function (a) { q = q.replace(a[0], a[1]); });
     q = q.replace(/本店|えんやどっと丸|パスタのマルコ|マルコ|マニュアル|手順|教えて|おしえて|ください|下さい|について|とは|やり方|仕方|しかた|方法|どうやって|どうする|どう|何|なに|ルール|知りたい|見せて|仕事|内容|流れ|大事|対応|確認/g, ' ');
-    return (q.match(/[一-龥々ァ-ヶーA-Za-z0-9０-９]+(?:[いえきしちりけせてべめれげ][一-龥々]+)*/g) || []).filter(function (w) { return w.length >= 2; });
+    return (q.match(/[一-龥々ァ-ヶーA-Za-z0-9０-９]+(?:[いえきしちりけせてべめれげ][一-龥々]+)*/g) || []).filter(function (w) { return w.length >= 2; }).concat(q.match(/お通し|おしぼり|まな板|お盆|お吸い物/g) || []);
   }
   var WANT = /マニュアル|手順|しかた|流れ|仕事|方法|[いえきけしせちてめりれ]方|対応/;  // 手順を聞いている言葉
   function askShop(q) { return /マルコ/.test(q) ? 'marco' : /本店|えんや/.test(q) ? 'enya' : shopName() === 'マルコ' ? 'marco' : 'enya'; }
   // 質問に合うマニュアルを、合う順に返す。strong＝名前や見出しに言葉がそのまま入っている
   function findManual(q) {
-    var ws = words(q), sh = askShop(q), sec = /ホール|フロア|接客/.test(q) ? 'hall' : /キッチン|厨房/.test(q) ? 'kitchen' : '';
+    var all = JSON.stringify((MAN || []).map(function (p) { return [p.name, p.tl, p.man]; })), ws = [];
+    // 「消灯時間」のように、そのままでは見つからない長い言葉は、2文字ずつに分けて探す
+    words(q).forEach(function (w) { if (w.length >= 4 && all.indexOf(w) < 0) ws.push.apply(ws, [w.slice(0, 2), w.slice(2)].filter(function (x) { return !/^(時間|場所|内容|手順|作業)$/.test(x); })); else ws.push(w); });
+    var sh = askShop(q), sec = /ホール|フロア|接客/.test(q) ? 'hall' : /キッチン|厨房/.test(q) ? 'kitchen' : '';
     var want = WANT.test(q), res = [];
     (MAN || []).forEach(function (p) {
       if (p.sh && p.sh !== sh) return;
@@ -301,6 +306,8 @@
     });
     return res.sort(function (a, b) { return (b.strong - a.strong) || (b.sc - a.sc); });
   }
+  // この項目に入っている「効果ありの改善」（DOCS を読み終えている時だけ）
+  function manKaizen(p) { return !KZP || !DOCS ? [] : DOCS.filter(function (d) { return d.st === '効果あり' && d.sh === p.sh && KZP(d.sh, d.p) === p.name; }); }
   function manTitle(p) { return (p.sh ? (p.sh === 'marco' ? 'マルコ' : '本店') + '・' + SECN[p.sec] + '「' : '「') + p.name + '」'; }
   function manHTML(p, only) {
     var h = '<span class="t">' + esc(p.sh ? 'マニュアル' : '本店・マルコ共通') + '</span><span class="i">' + esc(manTitle(p)) + '</span>';
@@ -308,6 +315,8 @@
     if (only) h += '<b>' + esc(only.h) + '</b>\n' + esc(only.body);
     else {
       if (p.note) h += esc(p.note) + '\n';
+      var kz = manKaizen(p);
+      if (kz.length) h += '<span class="hd">改善で決まったこと</span>' + kz.map(docRow).join('');
       h += p.tl.map(function (t) { return '<span class="st"><b>' + esc(t.time) + '</b>' + esc(t.task) + (t.caution ? '<em>注意：' + esc(t.caution) + '</em>' : '') + (t.limit ? '<em>目安：' + esc(t.limit) + '</em>' : '') + '</span>'; }).join('');
       if (!p.tl.length) h += p.man.map(function (m) { return '<span class="st"><b>' + esc(m.h) + '</b>' + esc(m.body) + '</span>'; }).join('');
     }
@@ -324,12 +333,55 @@
   function manText(q) {  // AIに渡すマニュアルの文字
     var t = '';
     findManual(q).slice(0, 6).some(function (x) {
-      var p = x.p, a = '■' + manTitle(p) + (p.draft ? '（仮の内容）' : '') + '\n' + p.note + '\n' + p.tl.map(function (y) { return y.time + '：' + y.task + (y.caution ? '（注意：' + y.caution + '）' : '') + (y.limit ? '（目安：' + y.limit + '）' : ''); }).join('\n') + '\n' + p.man.map(function (m) { return '【' + m.h + '】' + m.body; }).join('\n') + '\n';
+      var p = x.p, a = '■' + manTitle(p) + (p.draft ? '（仮の内容）' : '') + '\n' + p.note + '\n' + p.tl.map(function (y) { return y.time + '：' + y.task + (y.caution ? '（注意：' + y.caution + '）' : '') + (y.limit ? '（目安：' + y.limit + '）' : ''); }).join('\n') + '\n' + p.man.map(function (m) { return '【' + m.h + '】' + m.body; }).join('\n') + manKaizen(p).map(function (d) { return '\n【改善で決まったこと】' + d.title + '：' + (d.p.idea || d.p.result || ''); }).join('') + '\n';
       if (t.length + a.length > 12000) return true;
       t += a; return false;
     });
     return t;
   }
+  // Musubuのノートのうち、マニュアルと同じ手順のもの。正しい中身はマニュアルなので、Musubuではマニュアルの今の内容を映す。
+  // [店, 題名, 種類, 項目]。題名は前から順に見て、最初に合ったものを使う
+  var NOTE_MAP = [
+    ['enya', /^揚場マニュアル/, 'kitchen', '揚場'], ['enya', /^(煮方|焼き場)マニュアル/, 'kitchen', '煮焼場'], ['enya', /^刺し場・カウンターマニュアル|酢飯|ネタケース/, 'kitchen', '刺場'],
+    ['enya', /^洗い場マニュアル/, 'kitchen', '洗い場'], ['enya', /^デシャップマニュアル/, 'kitchen', 'デシャップ'], ['enya', /^衛生管理マニュアル|^カウンター清掃マニュアル/, 'kitchen', '衛生・清掃（共通）'],
+    ['enya', /^閉店作業マニュアル|^元栓の確認/, 'kitchen', '閉店作業（共通）'], ['enya', /^ホールマニュアル|^ご予約席セッティング/, 'hall', 'ホール（フロア）'], ['enya', /^電話対応マニュアル/, 'hall', '案内・電話対応'],
+    ['enya', /^団体利用時/, 'hall', '団体・フリー対応'], ['enya', /^持ち込み料/, 'hall', '持ち込み・料金'],
+    ['enya', /^ホール業務の優先順位|^トイレチェック・バッシング|^ホール営業中作業の優先順位/, 'ops', 'ホールの基本動作'], ['enya', /^営業終了後の(清掃|掃除)/, 'ops', '開店・閉店・照明'],
+    ['marco', /^スタッフ行動優先順位/, 'hall', 'ホールの基本・優先順位'], ['marco', /^テーブルセッティング|^ホール改善点|^メニュー棚と椅子/, 'hall', '開店準備・セッティング'], ['marco', /締め作業マニュアル化（ホール）/, 'hall', '撤収・清掃（ホール）'],
+    ['marco', /^閉店後の締め作業|^定休日前|^シンクの閉め方/, 'kitchen', '撤収・清掃（キッチン）'], ['marco', /^タイムラインと曜日別/, 'kitchen', 'キッチンの1日'], ['marco', /^パスタの仕上げのチーズ/, 'kitchen', '料理の基準'],
+    ['marco', /^来客が少ない時/, 'ops', 'ヒマな時にすること'], ['marco', /^マルコ賄い/, 'ops', '営業時間と退勤の決まり'], ['marco', /^品切れメニュー/, 'hall', 'ホールの基本・優先順位']
+  ];
+  function noteMap(sh, title) { var t = String(title || '').trim(), m = NOTE_MAP.filter(function (x) { return x[0] === sh && x[1].test(t); })[0]; return m ? { sh: sh, sec: m[2], name: m[3] } : null; }
+  // Musubuのノート画面に、マニュアルの今の内容を出す（index.html の MloadND から呼ぶ）
+  var noteAsOld = '';   // 「元のノート」を開いているノート
+  function showNoteManual(sh, n) {
+    var ta = document.getElementById('mnd-body'), v = document.getElementById('mnd-manual'); if (!ta) return;
+    if (!v) { v = document.createElement('div'); v.id = 'mnd-manual'; ta.parentNode.insertBefore(v, ta); }
+    var m = noteMap(sh, n.title), key = sh + '/' + n.id;
+    if (!m) { v.style.display = 'none'; ta.style.display = ''; v.removeAttribute('data-k'); return; }
+    var old = noteAsOld === key; v.style.display = ''; ta.style.display = old ? '' : 'none'; ta.readOnly = false;
+    if (v.getAttribute('data-k') === key + old) return;   // 同じノートの描き直しでは作り直さない（読んでいる途中で動かない）
+    v.setAttribute('data-k', key + old);
+    function head(t) { return '<div class="nm-h"><b>📘 ' + t + '</b><button type="button" data-n="open">マニュアルを開く</button><button type="button" data-n="old">' + (old ? 'マニュアルを見る' : '元のノートを見る') + '</button></div>'; }
+    v.onclick = function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.getAttribute('data-n') === 'open') openManual(m);
+      else { noteAsOld = old ? '' : key; showNoteManual(sh, n); }
+    };
+    if (old) { v.innerHTML = head('下は、前に書かれたノートです。中身が違う時は、マニュアルが正しい内容です。'); return; }
+    v.innerHTML = head('マニュアルを読んでいます…');
+    Promise.all([loadManual(), loadDocs()]).then(function () {
+      if (v.getAttribute('data-k') !== key + old) return;
+      var p = (MAN || []).filter(function (x) { return x.sh === sh && x.sec === m.sec && x.name === m.name; })[0];
+      if (!p) { v.innerHTML = head('マニュアルを読めませんでした。前のノートを出しています。'); ta.style.display = ''; v.removeAttribute('data-k'); return; }
+      var w = p.raw, kz = manKaizen(p);
+      v.innerHTML = head('マニュアル「' + esc(p.name) + '」の今の内容です。直す時は、マニュアルの方を直します。') + (w.note ? '<p>' + esc(w.note) + '</p>' : '') +
+        (kz.length ? '<div class="nm-k"><b>🎉 改善で決まったこと</b>' + kz.map(function (d) { return '<p><b>' + esc(d.title) + '</b><br>' + esc(d.p.idea || d.p.result || '') + '</p>'; }).join('') + '</div>' : '') +
+        arr(w.timeline).map(function (t) { return '<div class="nm-c"><b>' + esc(t.time) + (t.slot ? '　' + esc(t.slot) : '') + '</b><p>' + esc(t.task) + '</p>' + (t.caution ? '<p class="w">注意：' + esc(t.caution) + '</p>' : '') + (t.limit ? '<p class="w">目安：' + esc(t.limit) + '</p>' : '') + '</div>'; }).join('') +
+        arr(w.manual).map(function (x) { return '<div class="nm-c"><b>' + esc(x.h) + '</b><p>' + esc(x.body) + '</p></div>'; }).join('');
+    });
+  }
+  window.wcsaNoteManual = { show: showNoteManual, has: noteMap };
   function openManual(p) {
     openTab('manual'); var n = 0;
     var iv = setInterval(function () {
@@ -367,7 +419,7 @@
           if (!/^\d{8}$/.test(k)) return;
           arr((v[k] || {}).proposals).forEach(function (p) {
             if (!p.title) return; var st = STL[p.status] || '判断待ち';
-            out.push({ src: 'kaizen', kind: '改善提案', sh: sh, st: st, title: p.title, ts: new Date(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8)).getTime(), meta: st + '　' + (+k.slice(4, 6)) + '/' + (+k.slice(6, 8)) + 'の提案', find: p.title, ai: true,
+            out.push({ src: 'kaizen', kind: '改善提案', sh: sh, st: st, p: p, title: p.title, ts: new Date(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8)).getTime(), meta: st + '　' + (+k.slice(4, 6)) + '/' + (+k.slice(6, 8)) + 'の提案', find: p.title, ai: true,
               body: [['何が起きたか', p.problem], ['どう変える', p.idea], ['なぜ', p.cause], ['ねらい', p.effect], ['結果', p.result], ['代表から', p.decisionNote]].filter(function (x) { return x[1]; }).map(function (x) { return x[0] + '：' + x[1]; }).join('\n') });
           });
         });
@@ -376,6 +428,7 @@
       var b = 'stock/' + sh + '/';
       jobs.push(get(function (d) { return d.ref(b + 'notices'); }).then(function (v) { arr(v).forEach(function (n, i) { out.push({ src: 'musubu', kind: 'お知らせ', sh: sh, title: n.title || '', body: n.body || '', meta: (n.kind === 'important' ? '重要　' : '') + (n.date || ''), imp: n.kind === 'important', ts: i, ai: true }); }); }));
       jobs.push(get(function (d) { return d.ref(b + 'notes'); }).then(function (v) { arr(v).forEach(function (n) {
+        if (noteMap(sh, n.title)) return;   // マニュアルと同じ手順は、マニュアルの方で答える
         var c = arr(n.comments).map(function (x) { return x.text; }).filter(Boolean);
         out.push({ src: 'musubu', kind: 'ノート', sh: sh, id: n.id, title: n.title || '', body: (n.body || '') + (c.length ? '\n返信：' + c.join('／') : ''), meta: (n.important ? '重要　' : '') + (n.date || ''), imp: !!n.important, ts: n.seq || 0, ai: n.folder !== 'staff' });
       }); }));
@@ -528,6 +581,8 @@
       var sc = 0; x.k.forEach(function (k) { if (s.indexOf(k.replace(/\s/g, '')) >= 0) sc += /^(本店|マルコ)$/.test(k) ? 0.5 : k.length; });  // 店名だけの一致は軽く数える
       if (sc > bs) { bs = sc; best = x; }
     });
+    // 店の名前だけ、またはページの紹介だけが合った時は、マニュアルの中身を先に出す
+    if (best && man.length && words(q).length && ((bs <= 1 && man[0].strong) || (best.tab && man[0].strong && man[0].m))) return manAnswer(q, man);
     if (!best) {
       if (man.length && words(q).length) return manAnswer(q, man);
       var hit = (news || []).filter(function (x) { return [x.idea, x.title, x.hint].join(' ').indexOf(s) >= 0 && s.length >= 2; })[0];
