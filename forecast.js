@@ -1,14 +1,15 @@
 /* 来客予測と仕込みの目安【R8.12.26】
    本店・マルコ共通。画面にもデータベースにも触らない計算だけのファイル。
    1. ふだんの客数：直近10週の似た日（同じ曜日。祝日は日曜）の平均。新しい週ほど重くみる
-   2. 予約：ふだんのその曜日より予約が多い／少ない分を足し引きする
+   2. 来客数＝予約＋ウォークイン。ウォークインは、似た日の「客数−予約」の平均。D.beta は予約が1人多い日に来客が何人増えるか
+      （本店は1。席の少ないマルコは、予約が多いとウォークインが入りきらないので0.5）
    3. 雨：雨の日に実際に減った割合を学んで掛ける
    4. 年末年始・GW・お盆：前年の同じ日が、その頃のふだんの日の何倍だったかを掛ける
    5. 料理：1人あたりの出数 × 予測した人数。ぶれの分を足し、5日に4日は足りる量にする
    sales={YYYYMMDD:{cust}} rsv={YYYY-MM-DD:その日の予約} food={YYYYMMDD:{n,q}} wx={YYYY-MM-DD:{p}} isHol=function(Date) */
 (function (root) {
   'use strict';
-  var DAY = 864e5, WEEKS = 10, HALF = 28, OPT = { beta: 0.8, rain: true, season: true };
+  var DAY = 864e5, WEEKS = 10, HALF = 28, OPT = { beta: 1, rain: true, season: true };
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function keyOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function dateOf(k) { var a = k.split('-'); return new Date(+a[0], +a[1] - 1, +a[2]); }
@@ -98,7 +99,7 @@
 
   // k の予測。today より前の記録だけを使う
   function predict(k, today, D, opt) {
-    opt = Object.assign({}, OPT, opt || {});
+    opt = Object.assign({}, OPT, D.beta != null ? { beta: D.beta } : {}, opt || {});
     var last = add(today, -1), lead = Math.max(0, Math.round((dateOf(k) - dateOf(today)) / DAY));
     var b = baseOf(k, last, D), day = (D.rsv || {})[k], sum = rsvSum(rsvList(day)), why = [];
     if (b.v == null) return { none: true, rsv: sum };
@@ -118,8 +119,9 @@
       r0 = wavg(b.s, function (x) { if (x.k < keys[0]) return null; got++; var y = D.rsv[x.k]; return pdfShop && !hasPdf ? webN(y) : rsvSum(rsvList(y)).n; });
       if (got >= 3) { r0 *= share(lead, today, D); var dr = opt.beta * ((pdfShop && !hasPdf ? webN(day) : sum.n) - r0); v += dr; why.push({ t: '予約がふだんより' + (dr >= 0 ? '多い' : '少ない'), d: dr }); }
     }
-    v = Math.max(v, sum.n, 1);
-    return { n: v, base: b.v, rsv: sum, why: why, days: b.s.length, closed: closedLike(k, last, D), lead: lead, season: season(k), rain: !!(w && num(w.p) >= 5) };
+    var top = 0; Object.keys(D.sales).forEach(function (x) { top = Math.max(top, num(D.sales[x] && D.sales[x].cust)); });
+    v = Math.max(Math.min(v, top || v), sum.n, 1);   // これまでで一番多かった日は超えない
+    return { n: v, walk: Math.max(0, v - sum.n), base: b.v, rsv: sum, phone: pdfShop && !hasPdf, why: why, days: b.s.length, closed: closedLike(k, last, D), lead: lead, season: season(k), rain: !!(w && num(w.p) >= 5) };
   }
 
   // 過去の日を「前日までの記録だけ」で予測し、実際と比べる
