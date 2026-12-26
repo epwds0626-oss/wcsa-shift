@@ -158,6 +158,68 @@
     }).filter(function (r) { return r.avg >= 0.8; }).sort(function (a, b) { return b.p80 - a.p80 || b.avg - a.avg; });
   }
 
+  // ---- 白ご飯・シャリ・お吸い物・漬物（本店） ----
+  // 料理1食に付く数 [白ご飯, シャリ, お吸い物, 漬物]。レジの料理名から決める。違う料理は own（仕込み画面の設定）で直せる
+  var SIDES = ['白ご飯', 'シャリ', 'お吸い物', '漬物'];
+  function sideOf(name, own) {
+    if (own && own[name]) return own[name];
+    var n = String(name).normalize('NFKC');
+    if (/^T\.?O|テイクアウト|弁当/i.test(n) || /^〆/.test(n)) return [0, 0, 0, 0];
+    if (/ごはん大盛/.test(n)) return [0.5, 0, 0, 0];
+    if (/単品ごはん/.test(n)) return [1, 0, 0, 0];
+    if (/ごはんセット/.test(n)) return [1, 0, 1, 1];
+    if (/はまなす膳|ばらちらし/.test(n)) return [0, 1, 1, 1];     // 鮨の膳
+    if (/御膳|膳( |$|\()/.test(n) || /天丼|うな丼/.test(n)) return [1, 0, 1, 1];
+    if (/丼/.test(n)) return [0, 1, 1, 1];                        // 刺身の丼
+    return [0, 0, 0, 0];
+  }
+  function sideSum(k, D) {
+    var f = (D.food || {})[k8(k)]; if (!f) return null;
+    var t = [0, 0, 0, 0]; (f.n || []).forEach(function (nm, i) { sideOf(nm, D.own).forEach(function (v, j) { t[j] += v * num((f.q || [])[i]); }); });
+    return t;
+  }
+  function sideRate(k, last, D) {            // 1人あたりの数（直近8週。平日どうし・土日どうしを重くみる）
+    var w0 = dowOf(k, D), off = w0 === 0 || w0 === 6, C = 0, t = [0, 0, 0, 0], n = 0;
+    for (var i = 0; i < 56; i++) {
+      var x = add(last, -i), q = sideSum(x, D), c = custOf(x, D); if (!q || !(c > 0)) continue; n++;
+      var w = dowOf(x, D), ww = Math.pow(0.5, i / HALF) * (((w === 0 || w === 6) === off) ? 1 : 0.4); C += c * ww;
+      q.forEach(function (v, j) { t[j] += v * ww; });
+    }
+    return n >= 7 && C ? t.map(function (v) { return v / C; }) : null;
+  }
+  // first：5日に4日は使い切れる量（最初に作る量） avg：見込み max：5日に4日は足りる量
+  function sides(k, today, D, n) {
+    var r = sideRate(k, add(today, -1), D); if (!r) return null;
+    var key = 'side' + today, z = D[key];
+    if (!z) {
+      z = D[key] = [[], [], [], []];
+      for (var i = 1; i <= 42; i++) {
+        var x = add(today, -i), a = sideSum(x, D); if (!a || !(custOf(x, D) > 0)) continue;
+        var p = predict(x, x, D), q = p.none ? null : sideRate(x, add(x, -1), D); if (!q) continue;
+        a.forEach(function (v, j) { if (q[j] * p.n >= 3) z[j].push(v / (q[j] * p.n)); });
+      }
+      z.forEach(function (l) { l.sort(function (a, b) { return a - b; }); });
+    }
+    return SIDES.map(function (nm, j) {
+      var m = r[j] * n, l = z[j], at = function (v, d) { return l.length >= 10 ? l[Math.round((l.length - 1) * v)] : d; };
+      return { name: nm, first: Math.round(m * Math.min(1, at(0.2, 0.7))), avg: Math.round(m), max: Math.round(m * Math.max(1, at(0.8, 1.3))) };
+    });
+  }
+
+  // ---- 祝日（autoshift.js と同じ決まり。LINEの方でも使うため、ここにも持つ） ----
+  var _hol = {};
+  function isHoliday(d) {
+    var y = d.getFullYear();
+    if (!_hol[y]) {
+      var h = {}, set = function (m, n) { h[keyOf(new Date(y, m, n))] = 1; }, mon = function (m, n) { return 1 + (8 - new Date(y, m, 1).getDay()) % 7 + (n - 1) * 7; };
+      [[0, 1], [1, 11], [1, 23], [3, 29], [4, 3], [4, 4], [4, 5], [7, 11], [10, 3], [10, 23], [0, mon(0, 2)], [6, mon(6, 3)], [8, mon(8, 3)], [9, mon(9, 2)]].forEach(function (a) { set(a[0], a[1]); });
+      var e = function (b) { return Math.floor(b + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)); }; set(2, e(20.8431)); set(8, e(23.2488));
+      Object.keys(h).sort().forEach(function (k) { if (dateOf(k).getDay() !== 0) return; var n = add(k, 1); while (h[n]) n = add(n, 1); h[n] = 1; });
+      _hol[y] = h;
+    }
+    return !!_hol[y][keyOf(d)];
+  }
+
   // 予約であらかじめ決まっている料理（ウェブ予約のコース欄「料理名 ¥値段: 3名様分 / …」）と、アレルギーの記載。名前は持たない
   function booked(day) {
     var web = {}, c = {}, al = 0; day = day || {};
@@ -179,7 +241,7 @@
     return t;
   }
 
-  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
+  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Forecast = api;
 })(typeof window !== 'undefined' ? window : this);

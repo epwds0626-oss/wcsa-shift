@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="autoshift.js?v=20261226"></script>
-<script src="forecast.js?v=20261226"></script>
+<script src="forecast.js?v=20261226c"></script>
 <title>今日の仕込み</title>
 <style>
 :root{
@@ -276,7 +275,7 @@ function load(){
   listen(base()+'/long',function(v){state.longs=v||{};render();}); // 期限日つきの作業（複数日にまたがる）
   listen(base()+'/days/'+state.date+'/notes',function(v){state.notes=v||{};render();});
   listen(base()+'/lib',function(v){state.lib=v||{};if(state.view==='lib')render();});
-  listen(base()+'/settings',function(v){state.settings=Object.assign({notify:true},v||{});});
+  listen(base()+'/settings',function(v){state.settings=Object.assign({notify:true},v||{});onSides();});
   // シフト連動：その日シフトに入っている人＋固定スタッフを先頭に出す
   listen(SHOP_KEY[state.shop]+'/shifts/'+state.date,function(v){
     var n=[];v=v||{};['before','lunch','dinner'].forEach(function(k){(v[k]||[]).forEach(function(e){var nm=e&&(e.name||e);if(nm&&typeof nm==='string'&&n.indexOf(nm)<0)n.push(nm);});});
@@ -302,10 +301,44 @@ function loadFc(){
     .then(function(r){return r.json();}).then(function(j){var o={};j.daily.time.forEach(function(t,i){o[t]={p:j.daily.precipitation_sum[i]};});FC.wx=o;return o;}).catch(function(){return {};});   // 天気が取れなくても予測は出す
   Promise.all([get('sales_daily/'+sk),shop==='marco'?get('sales_daily/honten'):null,get('food_daily_hist/'+shop),wx]).then(function(a){
     if(state.shop!==shop)return;
-    FC.D={beta:shop==='marco'?0.5:1,sales:a[0],sales2:a[1],food:a[2],wx:a[3],rsv:FC.rsv||{},isHol:window.AutoShift?AutoShift.isHoliday:null};FC.cache={};render();
+    FC.D={beta:shop==='marco'?0.5:1,sales:a[0],sales2:a[1],food:a[2],wx:a[3],rsv:FC.rsv||{},own:FC.own||{},isHol:Forecast.isHoliday};FC.cache={};render();
   }).catch(function(e){console.error(e);if(state.shop===shop){FC.err=true;render();}});
 }
 function onRsv(v){FC.rsv=v||{};FC.cache={};if(FC.D){FC.D.rsv=FC.rsv;FC.D._rain=null;}render();}
+function onSides(){   // 料理に付く物の設定（変えた料理だけ保存してある）
+  var o={};Object.values(state.settings.sides||{}).forEach(function(x){if(x&&x.n&&x.v)o[x.n]=[0,1,2,3].map(function(i){return +x.v[i]||0;});});
+  FC.own=o;FC.cache={};if(FC.D){FC.D.own=o;Object.keys(FC.D).forEach(function(k){if(/^side\d/.test(k))delete FC.D[k];});render();}
+}
+function sidesHTML(){
+  if(state.shop!=='enya')return '';
+  var p=window.Forecast&&fcOf(state.date);if(!p||p.none)return '';
+  var t=todayKey();if(!p.sides)p.sides=Forecast.sides(state.date,state.date<t?state.date:t,FC.D,p.n);
+  if(!p.sides)return '';
+  var per=state.settings.per||{},U=[['g','kg'],['g','kg'],['ml','L'],['g','kg']];
+  var am=function(j,n){var g=+per['p'+j]||0;return g?'<div style="font-size:12px;font-weight:700;color:var(--text2)">'+(Math.round(n*g/100)/10)+U[j][1]+'</div>':'';};
+  var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><b style="font-size:14px">&#127834; ご飯・お吸い物・漬物</b>'+
+    '<div style="font-size:13px;color:var(--text2);margin:6px 0">来客 約'+Math.round(p.n)+'人の場合。<b>「最初に作る」で始めて、減り方を見て足す</b>と、できたてを出せてロスも減ります。</div>'+
+    '<table class="hist"><tr><th></th><th>最初に作る</th><th>見込み</th><th>多い日</th></tr>';
+  p.sides.forEach(function(x,j){h+='<tr><td><b>'+x.name+'</b></td><td style="font-size:20px;font-weight:900;color:var(--accent)">'+x.first+'<small style="font-size:12px">食</small>'+am(j,x.first)+'</td><td>'+x.avg+am(j,x.avg)+'</td><td>'+x.max+am(j,x.max)+'</td></tr>';});
+  h+='</table><div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.6">最初に作る＝5日に4日は使い切れる量。多い日＝5日に4日は足りる量。翌日に回せる漬物なら「多い日」の数を用意しても大丈夫です。';
+  if(p.act){var a=Forecast.sideSum(state.date,FC.D);if(a)h+='<br><b>この日の実際：'+a.map(function(v,j){return Forecast.SIDES[j]+' '+Math.round(v);}).join('・')+'</b>';}
+  return h+'</div></div>';
+}
+function sideSetHTML(){
+  if(state.shop!=='enya'||!FC.D)return '';
+  var T={},per=state.settings.per||{},ks=Object.keys(FC.D.food||{}).sort().slice(-56);
+  ks.forEach(function(k){var f=FC.D.food[k];(f.n||[]).forEach(function(n,i){T[n]=(T[n]||0)+((f.q||[])[i]||0);});});
+  var L=Object.keys(T).filter(function(n){return Forecast.sideOf(n,FC.own).some(Boolean)||/膳|丼|ごはん|コース|セット|椀|汁/.test(n);}).sort(function(a,b){return T[b]-T[a];}).slice(0,60);
+  FC.list=L;
+  var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>&#127834; 1食の量</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">入れると、仕込みの量をkg・Lでも出します（炊き上がりの重さ）</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
+    Forecast.SIDES.map(function(n,j){return '<label style="font-size:13px;font-weight:700">'+n+'（'+(j===2?'ml':'g')+'）<input class="inp" type="number" inputmode="numeric" min="0" value="'+esc(per['p'+j]||'')+'" onchange="setPer('+j+',this.value)"></label>';}).join('')+'</div></div>'+
+    '<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>&#127834; 料理に付く物</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">付く物を押すと色が付きます。料理名から自動で決めてあるので、違う所だけ直してください</div>'+
+    L.map(function(n,i){var v=Forecast.sideOf(n,FC.own);return '<div style="border-top:1px solid var(--surface3);padding:8px 0"><div style="font-size:14px;font-weight:700;margin-bottom:5px">'+esc(n)+'</div><div class="chips" style="margin:0">'+Forecast.SIDES.map(function(t,j){return '<button class="chip'+(v[j]?' on':'')+'" onclick="setSide('+i+','+j+')">'+t+(v[j]&&v[j]!==1?' ×'+v[j]:'')+'</button>';}).join('')+'</div></div>';}).join('')+'</div>';
+  return h;
+}
+function setPer(j,v){if(!db)return;v=Math.max(0,+v||0);db.ref(base()+'/settings/per/p'+j).set(v||null).then(function(){toast('保存しました');},function(){toast('保存できませんでした');});}
+function setSide(i,j){var n=(FC.list||[])[i];if(!n||!db)return;var v=Forecast.sideOf(n,FC.own).slice();v[j]=v[j]?0:1;
+  db.ref(base()+'/settings/sides/'+safeKey(n)).set({n:n,v:v}).then(function(){toast('保存しました');},function(){toast('保存できませんでした');});}
 function fcOf(k){   // その日の予測（過去の日は、前日までの記録で予測した値）
   if(!FC.D||FC.shop!==state.shop)return null;
   if(FC.cache[k])return FC.cache[k];
@@ -490,6 +523,7 @@ function render(){
   if(oo.length){var o0=oo.filter(function(o){return o.urg==='today';}).length;
     h+='<div class="warn '+(o0?'red':'yel')+' obanner" onclick="setView(\'order\')">&#128722; 発注依頼 未対応 '+oo.length+'件'+(o0?'（今日中 '+o0+'件）':'')+'<span style="margin-left:auto">見る &#8250;</span></div>';}
   h+=fcHTML();
+  h+=sidesHTML();
   h+=prepHTML();
   // 絞り込み
   var poss=[];all.forEach(function(t){if(t.pos&&poss.indexOf(t.pos)<0)poss.push(t.pos);});
@@ -827,6 +861,7 @@ function renderLib(){
     '<button class="hbtn'+(state.settings.notify?' on':'')+'" onclick="setNotify(!state.settings.notify)">'+(state.settings.notify?'ON':'OFF')+'</button></div></div>'+
     '<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>発注依頼を受ける人（店長・社員）</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">チェックした人が依頼の「だれに」の上に出ます</div><div class="qchips">'+
     state.staff.map(function(n){var on=orderTo().indexOf(n)>=0;return '<button class="'+(on?'on':'')+'" onclick="setOrderTo(\''+esc(n).replace(/'/g,"\\'")+'\','+(!on)+')">'+(on?'&#10003; ':'')+esc(n)+'</button>';}).join('')+'</div></div>';
+  h+=sideSetHTML();
   var any=false;
   state.positions.forEach(function(p){
     var lib=state.lib[safeKey(p)]||{};var keys=Object.keys(lib).filter(function(k){return lib[k]&&lib[k].name;}).sort(function(a,b){return (lib[b].count||0)-(lib[a].count||0);});
