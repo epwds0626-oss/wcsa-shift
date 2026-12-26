@@ -68,7 +68,7 @@ main{max-width:760px;margin:0 auto;padding:18px 16px 60px}
     <div id="list"></div>
   </section>
 </main>
-<script src="column-data.js?v=20261208"></script>
+<script>document.write('<script src="column-data.js?v='+new Date(Date.now()+9*36e5).toISOString().slice(0,13)+'"><\/script>')</script>
 <script>
 function goHome(){try{if(window.parent&&window.parent!==window&&typeof window.parent.switchMode==='function'){window.parent.switchMode('shift');return}}catch(e){}location.href='./'}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
