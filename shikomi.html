@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="autoshift.js?v=20261226"></script>
+<script src="forecast.js?v=20261226"></script>
 <title>今日の仕込み</title>
 <style>
 :root{
@@ -130,6 +132,24 @@ table.hist{width:100%;border-collapse:collapse;font-size:14px}
 table.hist th{font-size:12px;color:var(--text2);text-align:right;padding:8px 6px;border-bottom:1px solid var(--border);font-weight:800}
 table.hist th:first-child,table.hist td:first-child{text-align:left}
 table.hist td{padding:8px 6px;border-bottom:1px solid var(--surface3);text-align:right;font-variant-numeric:tabular-nums}
+/* 来客予測 */
+.fc{padding:14px;margin-bottom:12px}
+.fc .t{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;flex-wrap:wrap}
+.fc .big{font-size:40px;font-weight:900;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--accent)}
+.fc .big small{font-size:16px;font-weight:800;color:var(--text)}
+.fc .rg{font-size:14px;color:var(--text2);font-weight:700}
+.fc .mix{display:flex;height:30px;border-radius:8px;overflow:hidden;margin:8px 0 6px;font-size:13px;font-weight:800;background:var(--surface3)}
+.fc .mix div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;min-width:0}
+.fc .mix .r{background:var(--accent);color:#fff}
+.fc .mix .w{background:var(--accent-soft);color:var(--text)}
+.fc .ln{font-size:14px;line-height:1.7}
+.fc .sub{font-size:13px;color:var(--text2);line-height:1.6}
+.fc .bk{background:var(--surface2);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:14px;line-height:1.7}
+.fcw{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.fcw button{border:1.5px solid var(--border);background:var(--surface);border-radius:9px;padding:6px 0;min-height:58px;cursor:pointer;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.3}
+.fcw button.on{border-color:var(--accent);background:var(--accent-soft)}
+.fcw span{display:block;font-size:12px;font-weight:700;color:var(--text2)}
+.fcw b{font-size:17px;font-weight:900}
 .conn{background:#fff4e5;border:1px solid #f5d199;color:#8a5a00;font-size:13px;font-weight:700;padding:8px 12px;border-radius:10px;margin-bottom:12px;display:none}
 @media print{.mhead,.fab,.tools,.who,.chips,.rules{display:none!important}.body{overflow:visible}}
 .nb{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--A);color:#fff;font-size:12px;font-weight:900;text-align:center;padding:0 5px;margin-left:4px}
@@ -265,8 +285,63 @@ function load(){
   // 発注依頼（日付に関係なく、店ごとに残る）
   (function(){var q=db.ref(base()+'/orders').orderByKey().limitToLast(300);q.on('value',function(sn){state.orders=sn.val()||{};ordBadge();render();});refs.push(q);})();
   listen(base()+'/orderLib',function(v){state.orderLib=v||{};});
+  if(FC.rsvShop!==state.shop){FC.rsv={};FC.rsvShop=state.shop;}
+  (function(){var q=db.ref('reservations/'+state.shop).orderByKey().startAt(addDays(todayKey(),-70));q.on('value',function(sn){onRsv(sn.val());});refs.push(q);})();
+  loadFc();
   loadFd();
   render();
+}
+
+/* ===== 来客予測（予約＋ウォークイン）【R8.12.26】 計算は forecast.js ===== */
+var FC={shop:null,D:null,err:false,wx:null,cache:{}};
+function loadFc(){
+  if(!db||!window.Forecast||FC.shop===state.shop)return;
+  var shop=state.shop,sk=shop==='marco'?'marco':'honten';FC.shop=shop;FC.D=null;FC.err=false;FC.cache={};
+  var get=function(p){return db.ref(p).once('value').then(function(s){return s.val()||{};});};
+  var wx=FC.wx?Promise.resolve(FC.wx):fetch('https://api.open-meteo.com/v1/forecast?latitude=36.313&longitude=140.575&daily=precipitation_sum&timezone=Asia%2FTokyo&past_days=92&forecast_days=16')
+    .then(function(r){return r.json();}).then(function(j){var o={};j.daily.time.forEach(function(t,i){o[t]={p:j.daily.precipitation_sum[i]};});FC.wx=o;return o;}).catch(function(){return {};});   // 天気が取れなくても予測は出す
+  Promise.all([get('sales_daily/'+sk),shop==='marco'?get('sales_daily/honten'):null,get('food_daily_hist/'+shop),wx]).then(function(a){
+    if(state.shop!==shop)return;
+    FC.D={beta:shop==='marco'?0.5:1,sales:a[0],sales2:a[1],food:a[2],wx:a[3],rsv:FC.rsv||{},isHol:window.AutoShift?AutoShift.isHoliday:null};FC.cache={};render();
+  }).catch(function(e){console.error(e);if(state.shop===shop){FC.err=true;render();}});
+}
+function onRsv(v){FC.rsv=v||{};FC.cache={};if(FC.D){FC.D.rsv=FC.rsv;FC.D._rain=null;}render();}
+function fcOf(k){   // その日の予測（過去の日は、前日までの記録で予測した値）
+  if(!FC.D||FC.shop!==state.shop)return null;
+  if(FC.cache[k])return FC.cache[k];
+  var t=todayKey(),from=k<t?k:t;
+  if(!FC.cache.bt){FC.cache.bt=Forecast.backtest(t,FC.D,42);FC.cache.err=Forecast.errOf(FC.cache.bt);}
+  var p=Forecast.predict(k,from,FC.D);
+  if(!p.none){p.range=Forecast.rangeOf(p,FC.cache.bt);p.act=+(FC.D.sales[k.replace(/-/g,'')]||{}).cust||0;
+    var cv=FC.cache.err&&FC.cache.err.n>=10?Math.min(.5,FC.cache.err.pct*1.2):.3;p.dishes=Forecast.dishes(k,from,FC.D,p.n,cv);}
+  return FC.cache[k]=p;
+}
+function fcHTML(){
+  if(!window.Forecast||!db)return '';
+  var h='<div class="card fc"><div class="t">&#128101; 来客予測'+(FC.err?'':'')+'</div>';
+  if(FC.err)return h+'<div class="sub">読み込めませんでした。画面を開き直してください。</div></div>';
+  var p=fcOf(state.date);
+  if(!p)return h+'<div class="sub">読み込み中…</div></div>';
+  if(p.none)return h+'<div class="sub">客数の記録がまだないため、予測を出せません。</div></div>';
+  var fr=Forecast.freshAt(FC.rsv),stop=state.date>=todayKey()&&fr&&Date.now()-fr>2.5*864e5;
+  if(stop)h+='<div class="warn red" style="margin:8px 0 0">&#9888; 予約の自動取り込みが '+md(keyOf(new Date(fr)))+' から止まっているようです。予約の人数が実際より少なく出ます。社長に知らせてください。</div>';
+  var r=p.rsv,n=Math.round(p.n),w=Math.max(0,n-r.n);
+  if(p.closed&&!r.n)h+='<div class="warn yel" style="margin:8px 0 0">この曜日はいつもお休みです。営業する場合の人数を出しています。</div>';
+  h+='<div class="big">約'+n+'<small> 人</small></div><div class="rg">'+Math.round(p.range.lo)+'〜'+Math.round(p.range.hi)+'人の見込み（5日に4日はこの幅に入る）'+(p.act?'　／　実際 '+p.act+'人':'')+'</div>';
+  h+='<div class="mix" role="img" aria-label="予約'+r.n+'人、ウォークイン見込み'+w+'人">'+(r.n?'<div class="r" style="flex:'+r.n+'">'+(r.n/n>.14?'予約 '+r.n:'')+'</div>':'')+(w?'<div class="w" style="flex:'+w+'">'+(w/n>.3?'ウォークイン '+w:'')+'</div>':'')+'</div>';
+  h+='<div class="ln"><b>予約 '+r.n+'人</b>（'+r.g+'組・昼'+r.lunch+' 夜'+r.dinner+(r.big?'・8名以上 '+r.big+'組':'')+(r.to?'・持ち帰り '+r.to+'件':'')+'）　＋　<b>ウォークイン見込み '+w+'人</b></div>';
+  if(p.phone&&state.date>todayKey())h+='<div class="sub">電話予約はまだ入っていません（2日前の朝に入ります）。その分もウォークイン見込みに含めています。</div>';
+  var why=p.why.filter(function(x){return x.weak||Math.abs(x.d)>=1;}).map(function(x){return esc(x.t)+(x.weak?'':' '+(x.d>0?'+':'−')+Math.abs(Math.round(x.d))+'人');});
+  h+='<div class="sub">ふだんの'+(FC.D.isHol&&FC.D.isHol(parseKey(state.date))?'日曜・祝日':DOW[parseKey(state.date).getDay()]+'曜')+' '+Math.round(p.base)+'人'+(why.length?'　→　'+why.join('、'):'')+'</div>';
+  var bk=Forecast.booked((FC.rsv||{})[state.date]);
+  if(bk.dishes.length||bk.allergy)h+='<div class="bk">'+(bk.dishes.length?'<b>ウェブ予約で決まっている料理</b><br>'+bk.dishes.map(function(x){return esc(x.name)+' <b>'+x.n+'人前</b>';}).join('<br>'):'')+
+    (bk.allergy?(bk.dishes.length?'<br>':'')+'<b style="color:var(--A)">&#9888; アレルギーなどの記載 '+bk.allergy+'組</b>（シフトのカレンダーで中身を確認）':'')+'</div>';
+  h+='<div class="fcw">';
+  for(var i=0;i<7;i++){var k=addDays(todayKey(),i),q=fcOf(k),d=parseKey(k),off=q&&!q.none&&q.closed&&!q.rsv.n;
+    h+='<button class="'+(k===state.date?'on':'')+'" onclick="state.date=\''+k+'\';load()" aria-label="'+md(k)+'の予測"><span>'+md(k)+'</span><b>'+(!q||q.none?'—':off?'休?':Math.round(q.n))+'</b><span>'+DOW[d.getDay()]+'</span>'+(q&&!q.none&&q.rsv.n?'<span style="color:var(--accent)">予'+q.rsv.n+'</span>':'')+'</button>';}
+  h+='</div>';
+  var e=FC.cache.err;if(e&&e.n>=10)h+='<div class="sub" style="margin-top:8px">当たり具合：直近6週で、実際とのずれは1日平均 '+Math.round(e.mae)+'人（'+Math.round(e.pct*100)+'%）</div>';
+  return h+'</div>';
 }
 
 /* ===== 仕込み目安（チャレンジと同じ：直近8週・同じ曜日の80%タイル） ===== */
@@ -289,6 +364,8 @@ function loadFd(){
 }
 function pct80(vals){if(!vals.length)return 0;var s=vals.slice().sort(function(a,b){return a-b;});return s[Math.max(0,Math.ceil(.8*s.length)-1)];}
 function prepRows(){
+  var f=window.Forecast&&fcOf(state.date);   // 来客予測がある日は「1人あたりの出数×予測した人数」で出す
+  if(f&&!f.none&&f.dishes&&f.dishes.length)return {fc:Math.round(f.n),main:f.dishes};
   var fd=state.fd;if(!fd||!fd.days.length)return null;
   var d=parseKey(state.date);var wd=(d.getDay()+6)%7;
   var list=fd.days.filter(function(x){return x.wd===wd;});var n=list.length;if(!n)return {closed:true,wd:wd};
@@ -301,14 +378,15 @@ function prepHTML(){
   var WD=['月','火','水','木','金','土','日'];
   var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><div style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="togglePrep()"><b style="font-size:14px">&#128298; この日の仕込み目安</b><span style="font-size:12px;color:var(--text2)">チャレンジと同じデータ</span><span class="spacer"></span><span style="color:var(--text3)">'+(state.prepOpen?'▲':'▼')+'</span></div>';
   if(!state.prepOpen)return h+'</div>';
-  if(!state.fd)return h+'<div style="font-size:13px;color:var(--text3);margin-top:8px">読み込み中…</div></div>';
   var r=prepRows();
+  if(!state.fd&&!(r&&r.fc))return h+'<div style="font-size:13px;color:var(--text3);margin-top:8px">読み込み中…</div></div>';
   if(!r)return h+'<div style="font-size:13px;color:var(--text3);margin-top:8px">出数データがまだありません（チャレンジで日別CSVを取り込むと出ます）</div></div>';
   if(r.closed)return h+'<div style="font-size:13px;color:var(--text3);margin-top:8px">'+WD[r.wd]+'曜日の出数データがありません（定休日の可能性）</div></div>';
   var rows=state.prepAll?r.main:r.main.slice(0,10);
-  h+='<div style="font-size:12px;color:var(--text2);margin:6px 0 6px">直近8週の'+WD[r.wd]+'曜 '+r.n+'日分・5日に4日は足りる量（80%タイル）'+(r.n<4?'<span style="color:var(--A)">／データが少なく参考値</span>':'')+'</div>';
-  h+='<table class="hist"><tr><th>料理</th><th>目安</th><th>平均</th><th>最大</th><th></th></tr>';
-  rows.forEach(function(x,i){h+='<tr><td>'+esc(x.name)+'</td><td style="font-size:16px;font-weight:900;color:var(--accent)">'+x.p80+'</td><td>'+(Math.round(x.avg*10)/10)+'</td><td>'+x.max+'</td><td><button class="hbtn" style="height:28px;padding:0 8px;font-size:13px" onclick="addFromPrep('+i+')">＋作業に</button></td></tr>';});
+  if(r.fc)h+='<div style="font-size:13px;color:var(--text2);margin:6px 0 6px">来客 約'+r.fc+'人の場合。1人あたりの出数（直近8週）×人数。目安は、5日に4日は足りる量</div>';
+  else h+='<div style="font-size:12px;color:var(--text2);margin:6px 0 6px">直近8週の'+WD[r.wd]+'曜 '+r.n+'日分・5日に4日は足りる量（80%タイル）'+(r.n<4?'<span style="color:var(--A)">／データが少なく参考値</span>':'')+'</div>';
+  h+='<table class="hist"><tr><th>料理</th><th>目安</th><th>'+(r.fc?'見込み':'平均')+'</th>'+(r.fc?'':'<th>最大</th>')+'<th></th></tr>';
+  rows.forEach(function(x,i){h+='<tr><td>'+esc(x.name)+'</td><td style="font-size:16px;font-weight:900;color:var(--accent)">'+x.p80+'</td><td>'+(Math.round(x.avg*10)/10)+'</td>'+(r.fc?'':'<td>'+x.max+'</td>')+'<td><button class="hbtn" style="height:28px;padding:0 8px;font-size:13px" onclick="addFromPrep('+i+')">＋作業に</button></td></tr>';});
   h+='</table>';
   if(r.main.length>10)h+='<div style="margin-top:6px"><a href="javascript:void(0)" onclick="state.prepAll=!state.prepAll;render()" style="font-size:13px;color:var(--C)">'+(state.prepAll?'▲ 上位10品だけ':'▼ 全'+r.main.length+'品を見る')+'</a></div>';
   return h+'</div>';
@@ -411,6 +489,7 @@ function render(){
   var oo=openOrders();
   if(oo.length){var o0=oo.filter(function(o){return o.urg==='today';}).length;
     h+='<div class="warn '+(o0?'red':'yel')+' obanner" onclick="setView(\'order\')">&#128722; 発注依頼 未対応 '+oo.length+'件'+(o0?'（今日中 '+o0+'件）':'')+'<span style="margin-left:auto">見る &#8250;</span></div>';}
+  h+=fcHTML();
   h+=prepHTML();
   // 絞り込み
   var poss=[];all.forEach(function(t){if(t.pos&&poss.indexOf(t.pos)<0)poss.push(t.pos);});
