@@ -161,6 +161,9 @@
   // ---- 白ご飯・シャリ・お吸い物・漬物（本店） ----
   // 料理1食に付く数 [白ご飯, シャリ, お吸い物, 漬物]。レジの料理名から決める。違う料理は own（仕込み画面の設定）で直せる
   var SIDES = ['白ご飯', 'シャリ', 'お吸い物', '漬物'];
+  // 漬物1人前の枚数：大根2枚（半月）・人参1枚（半月）・きゅうり1枚（斜め切り）【社長の指定 R8.12.26】
+  var PICKLES = [['大根', 2], ['人参', 1], ['きゅうり', 1]];
+  function pickles(n) { return PICKLES.map(function (p) { return p[0] + p[1] * n + '枚'; }).join('・'); }
   function sideOf(name, own) {
     if (own && own[name]) return own[name];
     var n = String(name).normalize('NFKC');
@@ -244,7 +247,7 @@
     return t;
   }
 
-  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
+  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, pickles: pickles, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Forecast = api;
 })(typeof window !== 'undefined' ? window : this);

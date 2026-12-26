@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="forecast.js?v=20261226d"></script>
+<script src="forecast.js?v=20261226e"></script>
 <title>今日の仕込み</title>
 <style>
 :root{
@@ -320,7 +320,9 @@ function sidesHTML(){
     '<div style="font-size:13px;color:var(--text2);margin:6px 0">来客 約'+Math.round(p.n)+'人の場合。<b>「最初に作る」で始めて、減り方を見て足す</b>と、できたてを出せてロスも減ります。</div>'+
     '<table class="hist"><tr><th></th><th>最初に作る</th><th>見込み</th><th>多い日</th></tr>';
   p.sides.forEach(function(x,j){h+='<tr><td><b>'+x.name+'</b></td><td style="font-size:20px;font-weight:900;color:var(--accent)">'+x.first+'<small style="font-size:12px">食</small>'+am(j,x.first)+'</td><td>'+x.avg+am(j,x.avg)+'</td><td>'+x.max+am(j,x.max)+'</td></tr>';});
-  h+='</table><div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.6">最初に作る＝5日に4日は使い切れる量。多い日＝5日に4日は足りる量。翌日に回せる漬物なら「多い日」の数を用意しても大丈夫です。';
+  var tz=p.sides[3];
+  h+='</table><div style="background:var(--surface2);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:14px;line-height:1.7"><b>漬物を切る枚数</b><br>見込み：<b>'+Forecast.pickles(tz.avg)+'</b><br>多い日：'+Forecast.pickles(tz.max)+'<div style="font-size:12px;color:var(--text2)">1人前＝大根2枚（半月）・人参1枚（半月）・きゅうり1枚（斜め切り）</div></div>';
+  h+='<div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.6">最初に作る＝5日に4日は使い切れる量。多い日＝5日に4日は足りる量。翌日に回せる漬物なら「多い日」の数を用意しても大丈夫です。';
   if(p.act){var a=Forecast.sideSum(state.date,FC.D);if(a)h+='<br><b>この日の実際：'+a.map(function(v,j){return Forecast.SIDES[j]+' '+Math.round(v);}).join('・')+'</b>';}
   return h+'</div></div>';
 }
