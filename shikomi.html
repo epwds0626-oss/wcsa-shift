@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="forecast.js?v=20261226e"></script>
+<script src="forecast.js?v=20261226f"></script>
 <title>今日の仕込み</title>
 <style>
 :root{
@@ -321,7 +321,7 @@ function sidesHTML(){
     '<table class="hist"><tr><th></th><th>最初に作る</th><th>見込み</th><th>多い日</th></tr>';
   p.sides.forEach(function(x,j){h+='<tr><td><b>'+x.name+'</b></td><td style="font-size:20px;font-weight:900;color:var(--accent)">'+x.first+'<small style="font-size:12px">食</small>'+am(j,x.first)+'</td><td>'+x.avg+am(j,x.avg)+'</td><td>'+x.max+am(j,x.max)+'</td></tr>';});
   var tz=p.sides[3];
-  h+='</table><div style="background:var(--surface2);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:14px;line-height:1.7"><b>漬物を切る枚数</b><br>見込み：<b>'+Forecast.pickles(tz.avg)+'</b><br>多い日：'+Forecast.pickles(tz.max)+'<div style="font-size:12px;color:var(--text2)">1人前＝大根2枚（半月）・人参1枚（半月）・きゅうり1枚（斜め切り）</div></div>';
+  h+='</table><div style="background:var(--surface2);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:14px;line-height:1.7"><b>漬物を切る枚数</b><br>見込み：<b>'+Forecast.pickles(tz.avg,per)+'</b><br>多い日：'+Forecast.pickles(tz.max,per)+'<div style="font-size:12px;color:var(--text2)">1人前＝大根2枚（半月）・人参1枚（半月）・きゅうり1枚（斜め切り）。1本から'+Forecast.PICKLES.map(function(v,j){return v[0]+(+per['cut'+j]||v[2])+'枚';}).join('・')+'で計算</div></div>';
   h+='<div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.6">最初に作る＝5日に4日は使い切れる量。多い日＝5日に4日は足りる量。翌日に回せる漬物なら「多い日」の数を用意しても大丈夫です。';
   if(p.act){var a=Forecast.sideSum(state.date,FC.D);if(a)h+='<br><b>この日の実際：'+a.map(function(v,j){return Forecast.SIDES[j]+' '+Math.round(v);}).join('・')+'</b>';}
   return h+'</div></div>';
@@ -333,12 +333,14 @@ function sideSetHTML(){
   var L=Object.keys(T).filter(function(n){return Forecast.sideOf(n,FC.own).some(Boolean)||/膳|丼|ごはん|コース|セット|椀|汁|雑炊|茶漬/.test(n);}).sort(function(a,b){return T[b]-T[a];}).slice(0,60);
   FC.list=L;
   var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>&#127834; 1食の量</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">入れると、仕込みの量をkg・Lでも出します（炊き上がりの重さ）</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
-    Forecast.SIDES.map(function(n,j){return '<label style="font-size:13px;font-weight:700">'+n+'（'+(j===2?'ml':'g')+'）<input class="inp" type="number" inputmode="numeric" min="0" value="'+esc(per['p'+j]||'')+'" onchange="setPer('+j+',this.value)"></label>';}).join('')+'</div></div>'+
+    Forecast.SIDES.map(function(n,j){return '<label style="font-size:13px;font-weight:700">'+n+'（'+(j===2?'ml':'g')+'）<input class="inp" type="number" inputmode="numeric" min="0" value="'+esc(per['p'+j]||'')+'" onchange="setPer(\'p'+j+'\',this.value)"></label>';}).join('')+'</div>'+
+    '<b style="display:block;margin-top:12px">&#129365; 漬物：1本から取れる枚数</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">空欄なら、薄く書いてある目安で計算します</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'+
+    Forecast.PICKLES.map(function(v,j){return '<label style="font-size:13px;font-weight:700">'+v[0]+'（枚）<input class="inp" type="number" inputmode="numeric" min="0" placeholder="'+v[2]+'" value="'+esc(per['cut'+j]||'')+'" onchange="setPer(\'cut'+j+'\',this.value)"></label>';}).join('')+'</div></div>'+
     '<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>&#127834; 料理に付く物</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">付く物を押すと色が付きます。料理名から自動で決めてあるので、違う所だけ直してください</div>'+
     L.map(function(n,i){var v=Forecast.sideOf(n,FC.own);return '<div style="border-top:1px solid var(--surface3);padding:8px 0"><div style="font-size:14px;font-weight:700;margin-bottom:5px">'+esc(n)+'</div><div class="chips" style="margin:0">'+Forecast.SIDES.map(function(t,j){return '<button class="chip'+(v[j]?' on':'')+'" onclick="setSide('+i+','+j+')">'+t+(v[j]&&v[j]!==1?' ×'+v[j]:'')+'</button>';}).join('')+'</div></div>';}).join('')+'</div>';
   return h;
 }
-function setPer(j,v){if(!db)return;v=Math.max(0,+v||0);db.ref(base()+'/settings/per/p'+j).set(v||null).then(function(){toast('保存しました');},function(){toast('保存できませんでした');});}
+function setPer(k,v){if(!db)return;v=Math.max(0,+v||0);db.ref(base()+'/settings/per/'+k).set(v||null).then(function(){toast('保存しました');},function(){toast('保存できませんでした');});}
 function setSide(i,j){var n=(FC.list||[])[i];if(!n||!db)return;var v=Forecast.sideOf(n,FC.own).slice();v[j]=v[j]?0:1;
   db.ref(base()+'/settings/sides/'+safeKey(n)).set({n:n,v:v}).then(function(){toast('保存しました');},function(){toast('保存できませんでした');});}
 function fcOf(k){   // その日の予測（過去の日は、前日までの記録で予測した値）

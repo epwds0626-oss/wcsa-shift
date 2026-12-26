@@ -162,8 +162,12 @@
   // 料理1食に付く数 [白ご飯, シャリ, お吸い物, 漬物]。レジの料理名から決める。違う料理は own（仕込み画面の設定）で直せる
   var SIDES = ['白ご飯', 'シャリ', 'お吸い物', '漬物'];
   // 漬物1人前の枚数：大根2枚（半月）・人参1枚（半月）・きゅうり1枚（斜め切り）【社長の指定 R8.12.26】
-  var PICKLES = [['大根', 2], ['人参', 1], ['きゅうり', 1]];
-  function pickles(n) { return PICKLES.map(function (p) { return p[0] + p[1] * n + '枚'; }).join('・'); }
+  // 3つ目は1本から取れる枚数。一般的な大きさ（大根 約1kg・人参 約150g・きゅうり 約100g）を5mm厚で切り、両端を除いた目安。
+  // per（仕込み画面の設定 cut0〜cut2）があれば、そちらを使う。本数は半本単位で切り上げる
+  var PICKLES = [['大根', 2, 100], ['人参', 1, 50], ['きゅうり', 1, 35]];
+  function pickles(n, per) {
+    return PICKLES.map(function (p, j) { var s = p[1] * n, c = num((per || {})['cut' + j]) || p[2]; return p[0] + s + '枚（' + Math.ceil(s / c * 2) / 2 + '本）'; }).join('・');
+  }
   function sideOf(name, own) {
     if (own && own[name]) return own[name];
     var n = String(name).normalize('NFKC');
@@ -247,7 +251,7 @@
     return t;
   }
 
-  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, pickles: pickles, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
+  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, pickles: pickles, PICKLES: PICKLES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Forecast = api;
 })(typeof window !== 'undefined' ? window : this);
