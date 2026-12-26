@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="forecast.js?v=20261226g"></script>
+<script src="forecast.js?v=20261226h"></script>
 <title>今日の仕込み</title>
 <style>
 :root{
@@ -314,8 +314,8 @@ function sidesHTML(){
   var p=window.Forecast&&fcOf(state.date);if(!p||p.none)return '';
   var t=todayKey();if(!p.sides)p.sides=Forecast.sides(state.date,state.date<t?state.date:t,FC.D,p.n);
   if(!p.sides)return '';
-  var per=state.settings.per||{},U=[['g','kg'],['g','kg'],['ml','L'],['g','kg']];
-  var am=function(j,n){var g=+per['p'+j]||0;return g?'<div style="font-size:12px;font-weight:700;color:var(--text2)">'+(Math.round(n*g/100)/10)+U[j][1]+'</div>':'';};
+  var per=state.settings.per||{};
+  var am=function(j,n){var g=Forecast.amount(j,n,per);return g?'<div style="font-size:12px;font-weight:700;color:var(--text2)">'+g+'</div>':'';};
   var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><b style="font-size:14px">&#127834; ご飯・お吸い物・漬物</b>'+
     '<div style="font-size:13px;color:var(--text2);margin:6px 0">来客 約'+Math.round(p.n)+'人の場合。ご飯とお吸い物は、その日の客数に合わせて当日に作ります。<b>「最初に作る」で始めて、減り方を見て足す</b>と、できたてを出せてロスも減ります。</div>'+
     '<table class="hist"><tr><th></th><th>最初に作る</th><th>見込み</th><th>多い日</th></tr>';
@@ -326,7 +326,7 @@ function sidesHTML(){
       return '<div style="margin-top:8px"><b style="color:var(--accent)">'+'①②③'.charAt(i)+' '+x.step+'</b> <span style="font-size:12px;color:var(--text2)">'+w+'</span><br>'+
         (x.closed?'なし（いつもお休みの曜日）':!x.text?'—':x.ahead?'<b>'+x.text+'</b>':'まず <b>'+x.text+'</b><br>残りは丸のまま置き、減り方を見て切り足す（多い日は'+x.max+'人前）')+'</div>';}).join('')+
     '<div style="font-size:12px;color:var(--text2);margin-top:8px">1人前＝大根2枚（半月）・人参1枚（半月）・きゅうり1枚（斜め切り）。1本から'+Forecast.PICKLES.map(function(v,j){return v[0]+(+per['cut'+j]||v[2])+'枚';}).join('・')+'で計算</div></div>';
-  h+='<div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.6">最初に作る＝5日に4日は使い切れる量。多い日＝5日に4日は足りる量。';
+  h+='<div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.6">最初に作る＝5日に4日は使い切れる量。多い日＝5日に4日は足りる量。<br>米は5合単位で切り上げ。1人前'+(+per.p0||200)+'g・1升で3.3kg炊ける（Musubuのノートより）。お吸い物は5合玉（900ml）で数える。シャリは1時間で使い切る分ずつ作る。';
   if(p.act){var a=Forecast.sideSum(state.date,FC.D);if(a)h+='<br><b>この日の実際：'+a.map(function(v,j){return Forecast.SIDES[j]+' '+Math.round(v);}).join('・')+'</b>';}
   return h+'</div></div>';
 }
@@ -336,8 +336,8 @@ function sideSetHTML(){
   ks.forEach(function(k){var f=FC.D.food[k];(f.n||[]).forEach(function(n,i){T[n]=(T[n]||0)+((f.q||[])[i]||0);});});
   var L=Object.keys(T).filter(function(n){return Forecast.sideOf(n,FC.own).some(Boolean)||/膳|丼|ごはん|コース|セット|椀|汁|雑炊|茶漬/.test(n);}).sort(function(a,b){return T[b]-T[a];}).slice(0,60);
   FC.list=L;
-  var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>&#127834; 1食の量</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">入れると、仕込みの量をkg・Lでも出します（炊き上がりの重さ）</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
-    Forecast.SIDES.map(function(n,j){return '<label style="font-size:13px;font-weight:700">'+n+'（'+(j===2?'ml':'g')+'）<input class="inp" type="number" inputmode="numeric" min="0" value="'+esc(per['p'+j]||'')+'" onchange="setPer(\'p'+j+'\',this.value)"></label>';}).join('')+'</div>'+
+  var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>&#127834; 1食の量</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">空欄なら、薄く書いてある量で「米〇升」「5合玉〇杯」を出します（ご飯は炊き上がり、シャリは酢を合わせた後の重さ）</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
+    Forecast.SIDES.slice(0,3).map(function(n,j){return '<label style="font-size:13px;font-weight:700">'+n+'（'+(j===2?'ml':'g')+'）<input class="inp" type="number" inputmode="numeric" min="0" placeholder="'+Forecast.AMOUNT[j]+'" value="'+esc(per['p'+j]||'')+'" onchange="setPer(\'p'+j+'\',this.value)"></label>';}).join('')+'</div>'+
     '<b style="display:block;margin-top:12px">&#129365; 漬物：1本から取れる枚数</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">空欄なら、薄く書いてある目安で計算します</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'+
     Forecast.PICKLES.map(function(v,j){return '<label style="font-size:13px;font-weight:700">'+v[0]+'（枚）<input class="inp" type="number" inputmode="numeric" min="0" placeholder="'+v[2]+'" value="'+esc(per['cut'+j]||'')+'" onchange="setPer(\'cut'+j+'\',this.value)"></label>';}).join('')+'</div></div>'+
     '<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>&#127834; 料理に付く物</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">付く物を押すと色が付きます。料理名から自動で決めてあるので、違う所だけ直してください</div>'+

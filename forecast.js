@@ -165,6 +165,16 @@
   // 3つ目は1本から取れる枚数。一般的な大きさ（大根 約1kg・人参 約150g・きゅうり 約100g）を5mm厚で切り、両端を除いた目安。
   // per（仕込み画面の設定 cut0〜cut2）があれば、そちらを使う。本数は半本単位で切り上げる
   var PICKLES = [['大根', 2, 100], ['人参', 1, 50], ['きゅうり', 1, 35]];
+  // 食数を仕込みの単位に直す（Musubuのノートより：1人前200g、米1升＝炊き上がり3.3kg、シャリは合わせ酢10%、お吸い物は35客＝5合玉8杯）
+  // 米は5合単位で切り上げる。j：0＝白ご飯 1＝シャリ 2＝お吸い物
+  var AMOUNT = [200, 200, 205];
+  function amount(j, n, per) {
+    if (!(n > 0) || j > 2) return '';
+    var g = n * (num((per || {})['p' + j]) || AMOUNT[j]);
+    if (j === 2) return '5合玉' + Math.ceil(g / 900) + '杯';
+    var go = Math.ceil(g / (j ? 363 : 330) / 5) * 5;
+    return '米' + (go >= 10 ? Math.floor(go / 10) + '升' : '') + (go % 10 ? '5合' : '') + (j ? '＋合わせ酢' + go * 33 + 'g' : '');
+  }
   function pickles(n, per) {
     return PICKLES.map(function (p, j) { var s = p[1] * n, c = num((per || {})['cut' + j]) || p[2]; return p[0] + s + '枚（' + Math.ceil(s / c * 2) / 2 + '本）'; }).join('・');
   }
@@ -268,7 +278,7 @@
     return t;
   }
 
-  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, pickles: pickles, pickleSteps: pickleSteps, PICKLES: PICKLES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
+  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, amount: amount, AMOUNT: AMOUNT, pickles: pickles, pickleSteps: pickleSteps, PICKLES: PICKLES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Forecast = api;
 })(typeof window !== 'undefined' ? window : this);
