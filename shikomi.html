@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="forecast.js?v=20261226c"></script>
+<script src="forecast.js?v=20261226d"></script>
 <title>今日の仕込み</title>
 <style>
 :root{
@@ -328,7 +328,7 @@ function sideSetHTML(){
   if(state.shop!=='enya'||!FC.D)return '';
   var T={},per=state.settings.per||{},ks=Object.keys(FC.D.food||{}).sort().slice(-56);
   ks.forEach(function(k){var f=FC.D.food[k];(f.n||[]).forEach(function(n,i){T[n]=(T[n]||0)+((f.q||[])[i]||0);});});
-  var L=Object.keys(T).filter(function(n){return Forecast.sideOf(n,FC.own).some(Boolean)||/膳|丼|ごはん|コース|セット|椀|汁/.test(n);}).sort(function(a,b){return T[b]-T[a];}).slice(0,60);
+  var L=Object.keys(T).filter(function(n){return Forecast.sideOf(n,FC.own).some(Boolean)||/膳|丼|ごはん|コース|セット|椀|汁|雑炊|茶漬/.test(n);}).sort(function(a,b){return T[b]-T[a];}).slice(0,60);
   FC.list=L;
   var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><b>&#127834; 1食の量</b><div style="font-size:13px;color:var(--text2);margin-bottom:8px">入れると、仕込みの量をkg・Lでも出します（炊き上がりの重さ）</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
     Forecast.SIDES.map(function(n,j){return '<label style="font-size:13px;font-weight:700">'+n+'（'+(j===2?'ml':'g')+'）<input class="inp" type="number" inputmode="numeric" min="0" value="'+esc(per['p'+j]||'')+'" onchange="setPer('+j+',this.value)"></label>';}).join('')+'</div></div>'+

@@ -164,7 +164,10 @@
   function sideOf(name, own) {
     if (own && own[name]) return own[name];
     var n = String(name).normalize('NFKC');
-    if (/^T\.?O|テイクアウト|弁当/i.test(n) || /^〆/.test(n)) return [0, 0, 0, 0];
+    if (/^T\.?O|テイクアウト|弁当/i.test(n)) return [0, 0, 0, 0];
+    if (/雑炊/.test(n)) return [0.5, 0, 0, 0];                   // 〆の雑炊・お茶漬け・丼も、炊いたご飯を使う
+    if (/茶漬/.test(n) || /^〆.*丼/.test(n)) return [1, 0, 0, 0];
+    if (/^〆/.test(n)) return [0, 0, 0, 0];
     if (/ごはん大盛/.test(n)) return [0.5, 0, 0, 0];
     if (/単品ごはん/.test(n)) return [1, 0, 0, 0];
     if (/ごはんセット/.test(n)) return [1, 0, 1, 1];
