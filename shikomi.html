@@ -317,7 +317,7 @@ function sidesHTML(){
   var per=state.settings.per||{},U=[['g','kg'],['g','kg'],['ml','L'],['g','kg']];
   var am=function(j,n){var g=+per['p'+j]||0;return g?'<div style="font-size:12px;font-weight:700;color:var(--text2)">'+(Math.round(n*g/100)/10)+U[j][1]+'</div>':'';};
   var h='<div class="card" style="padding:12px 14px;margin-bottom:12px"><b style="font-size:14px">&#127834; ご飯・お吸い物・漬物</b>'+
-    '<div style="font-size:13px;color:var(--text2);margin:6px 0">来客 約'+Math.round(p.n)+'人の場合。<b>「最初に作る」で始めて、減り方を見て足す</b>と、できたてを出せてロスも減ります。</div>'+
+    '<div style="font-size:13px;color:var(--text2);margin:6px 0">来客 約'+Math.round(p.n)+'人の場合。ご飯とお吸い物は、その日の客数に合わせて当日に作ります。<b>「最初に作る」で始めて、減り方を見て足す</b>と、できたてを出せてロスも減ります。</div>'+
     '<table class="hist"><tr><th></th><th>最初に作る</th><th>見込み</th><th>多い日</th></tr>';
   p.sides.forEach(function(x,j){h+='<tr><td><b>'+x.name+'</b></td><td style="font-size:20px;font-weight:900;color:var(--accent)">'+x.first+'<small style="font-size:12px">食</small>'+am(j,x.first)+'</td><td>'+x.avg+am(j,x.avg)+'</td><td>'+x.max+am(j,x.max)+'</td></tr>';});
   if(!p.pk)p.pk=Forecast.pickleSteps(state.date,state.date<t?state.date:t,FC.D,per);
