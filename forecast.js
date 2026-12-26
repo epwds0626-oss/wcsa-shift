@@ -216,6 +216,23 @@
     });
   }
 
+  // 漬物の手順【社長の指定 R8.12.26】：塩漬け1日 → 洗ってぬか漬け1日 → 提供前にカット。だから提供の2日前に本数を決める
+  // 丸のまま漬ける本数は途中で足せないので「多い日」、カットは足せるので「最初に作る」数で始める
+  function pickleWhole(n, per) {
+    return PICKLES.map(function (p, j) { var c = num((per || {})['cut' + j]) || p[2]; return p[0] + Math.ceil(p[1] * n / c * 2) / 2 + '本'; }).join('・');
+  }
+  function pickleSteps(k, today, D, per) {   // k の日にやる3つの作業
+    return [['塩漬け', 2], ['洗って、ぬか漬け', 1], ['提供前にカット', 0]].map(function (s) {
+      var d = add(k, s[1]), p = predict(d, today, D), out = { step: s[0], day: d, ahead: s[1] };
+      if (p.none) return out;
+      if (p.closed && !p.rsv.n) { out.closed = true; return out; }
+      var x = sides(d, today, D, p.n); if (!x) return out;
+      out.first = x[3].first; out.avg = x[3].avg; out.max = x[3].max;
+      out.text = s[1] ? pickleWhole(x[3].max, per) : pickles(x[3].first, per);
+      return out;
+    });
+  }
+
   // ---- 祝日（autoshift.js と同じ決まり。LINEの方でも使うため、ここにも持つ） ----
   var _hol = {};
   function isHoliday(d) {
@@ -251,7 +268,7 @@
     return t;
   }
 
-  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, pickles: pickles, PICKLES: PICKLES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
+  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, pickles: pickles, pickleSteps: pickleSteps, PICKLES: PICKLES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Forecast = api;
 })(typeof window !== 'undefined' ? window : this);
