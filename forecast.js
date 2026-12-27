@@ -65,7 +65,7 @@
     var a = lunchDay(x, D), b = lunchDay(k, D); if (a === b) return c;
     var f = lunchRate(last, D); return b ? c * f : c / f;
   }
-  function season(k) { var m = k.slice(5); return m >= '12-30' || m <= '01-05' || (m >= '04-29' && m <= '05-06') || (m >= '08-10' && m <= '08-16'); }
+  function season(k) { var m = k.slice(5); return m >= '12-28' || m <= '01-05' || (m >= '04-29' && m <= '05-06') || (m >= '08-10' && m <= '08-16'); }
   function similar(k, last, D, noSeason) {   // last までの似た日
     var w = dowOf(k, D), out = [];
     for (var i = 0; i < WEEKS * 7; i++) {
@@ -105,7 +105,13 @@
     var c = custOf(yr(k), P); if (!(c > 0)) return null;
     var avg = function (S, f) { var t = 0, n = 0; for (var i = 0; i < 42; i++) { var x = add(last, -i); if (season(x)) continue; var v = custOf(f ? yr(x) : x, S); if (v > 0) { t += v; n++; } } return n >= 10 ? t / n : null; };
     var a = avg(D), b = avg(P, true); if (!a || !b) return null;
-    if (same && lunchDay(k, D) && !lunchDay(yr(k), D)) c *= lunchRate(last, D);
+    if (same) {                              // 昼だけ／昼と夜の違いをそろえる
+      var c0 = c, top = c; c = fit(c, yr(k), k, last, D);
+      if (c > c0) {                          // 夜の分を足す時は、前年のその前後2日の最多を超えない
+        for (var j = -2; j <= 2; j++) top = Math.max(top, custOf(add(yr(k), j), P));
+        c = Math.min(c, top);
+      }
+    }
     return c * (same ? clip(a / b, 0.6, 1.4) : a / b);
   }
   // 予約は日が近づくほど増える。lead日前の時点で、最終の何割が入っているか（ウェブ予約の受付時刻から学ぶ）
@@ -127,10 +133,16 @@
     if (stOf(k, D) === 'closed') return { n: sum.n, walk: 0, base: b.v || 0, rsv: sum, phone: false, why: [], days: 0, closed: true, off: true, lead: lead, season: season(k), rain: false };
     if (b.v == null) return { none: true, rsv: sum };
     var v = b.v;
+    var sx = null;
     if (opt.season && season(k)) {
-      var sx = seasonV(k, last, D.sales, D, true), from = '前年の同じ日の客数を元に計算';
+      sx = seasonV(k, last, D.sales, D, true); var from = '前年の同じ日の客数を元に計算';
       if (sx == null && D.sales2) { sx = seasonV(k, last, D.sales2, D, false); from = '本店の前年の同じ日を元に計算（参考値）'; }
-      if (sx != null) { v = sx; why.push({ t: from + (lunchDay(k, D) ? '（ランチのみの分に直す）' : ''), d: v - b.v }); }
+      if (sx != null) {
+        // 仕事納め・仕事始めの前後は、前年と平日・土日が違うと客数も変わる。ふだんのその曜日との中間にする
+        var md = k.slice(5), off = function (x) { var z = dowOf(x, D); return z === 0 || z === 6; }, ly = (+k.slice(0, 4) - 1) + k.slice(4);
+        if ((md === '12-28' || md === '01-04' || md === '01-05') && off(k) !== off(ly)) { sx = (sx + b.v) / 2; from += '。前年と平日・土日が違うため、ふだんとの中間'; }
+        v = sx; why.push({ t: from + (lunchDay(k, D) ? '（ランチのみの分に直す）' : ''), d: v - b.v });
+      }
       else why.push({ t: '年末年始・大型連休の記録がなく、参考値', d: 0, weak: true });
     }
     var w = D.wx && D.wx[k];
@@ -140,7 +152,7 @@
     var keys = Object.keys(D.rsv || {}).sort(), r0 = null, got = 0;
     if (keys.length && opt.beta) {
       r0 = wavg(b.s, function (x) { if (x.k < keys[0]) return null; got++; var y = D.rsv[x.k]; return pdfShop && !hasPdf ? webN(y) : rsvSum(rsvList(y))[lunchDay(k, D) ? 'lunch' : 'n']; });
-      if (got >= 3) { r0 *= share(lead, today, D); var dr = opt.beta * ((pdfShop && !hasPdf ? webN(day) : sum.n) - r0); v += dr; why.push({ t: '予約がふだんより' + (dr >= 0 ? '多い' : '少ない'), d: dr }); }
+      if (got >= 3) { r0 *= share(lead, today, D) * (sx != null && b.v ? Math.max(1, v / b.v) : 1); var dr = opt.beta * ((pdfShop && !hasPdf ? webN(day) : sum.n) - r0); v += dr; why.push({ t: '予約がふだんより' + (dr >= 0 ? '多い' : '少ない'), d: dr }); }
     }
     var top = 0; Object.keys(D.sales).forEach(function (x) { top = Math.max(top, num(D.sales[x] && D.sales[x].cust)); });
     if (top && v > top) why.push({ t: 'これまでの最多（' + top + '人）で頭打ち', d: top - v });
