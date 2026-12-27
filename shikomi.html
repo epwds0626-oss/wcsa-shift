@@ -301,7 +301,7 @@ function loadFc(){
     .then(function(r){return r.json();}).then(function(j){var o={};j.daily.time.forEach(function(t,i){o[t]={p:j.daily.precipitation_sum[i]};});FC.wx=o;return o;}).catch(function(){return {};});   // 天気が取れなくても予測は出す
   Promise.all([get('sales_daily/'+sk),shop==='marco'?get('sales_daily/honten'):null,get('food_daily_hist/'+shop),wx,get(SHOP_KEY[shop]+'/dayStatus')]).then(function(a){
     if(state.shop!==shop)return;
-    FC.D={beta:shop==='marco'?0.5:1,sales:a[0],sales2:a[1],food:a[2],wx:a[3],rsv:FC.rsv||{},own:FC.own||{},status:Object.assign(shop==='enya'?{'2025-12-29':'lunch'}:{},a[4]),lunchAdj:shop==='enya',isHol:Forecast.isHoliday};FC.cache={};render();
+    FC.D=Forecast.make(shop,{sales:a[0],sales2:a[1],food:a[2],wx:a[3],rsv:FC.rsv||{},own:FC.own||{},status:a[4]});FC.cache={};render();
   }).catch(function(e){console.error(e);if(state.shop===shop){FC.err=true;render();}});
 }
 function onRsv(v){FC.rsv=v||{};FC.cache={};if(FC.D){FC.D.rsv=FC.rsv;FC.D._rain=null;}render();}

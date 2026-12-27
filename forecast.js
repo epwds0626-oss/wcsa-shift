@@ -50,7 +50,7 @@
   function lunchDay(k, D) { return !!D.lunchAdj && stOf(k, D) === 'lunch'; }
   // ランチのみの日は、昼も夜も営業する同じ曜日の何倍の客数か（直近26週から学ぶ。記録が少ないうちは0.7に寄せる）
   function lunchRate(last, D) {
-    if (D._lun && D._lun.last === last) return D._lun.f;
+    var L = D._lun || (D._lun = {}); if (L[last]) return L[last];
     var a = 0, b = 0, n = 0;
     for (var i = 0; i < 182; i++) {
       var x = add(last, -i), c = custOf(x, D); if (!(c > 0) || !lunchDay(x, D) || season(x)) continue;
@@ -58,8 +58,7 @@
       for (var j = 1; j <= 70; j++) { var y = add(x, -j), v = custOf(y, D); if (v > 0 && dowOf(y, D) === dowOf(x, D) && !lunchDay(y, D) && !season(y)) { s += v; m++; } }
       if (m >= 3) { a += c; b += s / m; n++; }
     }
-    D._lun = { last: last, f: clip(n ? (a / b * n + 0.7 * 5) / (n + 5) : 0.7, 0.4, 1), n: n };
-    return D._lun.f;
+    return L[last] = clip(n ? (a / b * n + 0.7 * 5) / (n + 5) : 0.7, 0.4, 1);
   }
   function fit(c, x, k, last, D) {           // x の日の客数 c を、k の日の営業区分（昼だけ／昼と夜）にそろえる
     var a = lunchDay(x, D), b = lunchDay(k, D); if (a === b) return c;
@@ -312,7 +311,13 @@
     return t;
   }
 
-  var api = { predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, amount: amount, AMOUNT: AMOUNT, pickles: pickles, pickleSteps: pickleSteps, PICKLES: PICKLES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
+  // 計算に使うデータをまとめる（仕込み画面とシフトのカレンダーで同じ数字にするため、ここで作る）
+  var KNOWN = { enya: { '2025-12-29': 'lunch' }, marco: {} };   // 記録が無いころの営業区分（予約一覧で夜の予約が0だった日）
+  function make(shop, o) {
+    return Object.assign({ beta: shop === 'marco' ? 0.5 : 1, lunchAdj: shop !== 'marco', isHol: isHoliday }, o, { status: Object.assign({}, KNOWN[shop], o.status) });
+  }
+
+  var api = { make: make, predict: predict, backtest: backtest, errOf: errOf, rangeOf: rangeOf, dishes: dishes, sides: sides, sideOf: sideOf, sideSum: sideSum, SIDES: SIDES, amount: amount, AMOUNT: AMOUNT, pickles: pickles, pickleSteps: pickleSteps, PICKLES: PICKLES, isHoliday: isHoliday, booked: booked, freshAt: freshAt, rsvList: rsvList, rsvSum: rsvSum, keyOf: keyOf, dateOf: dateOf, add: add };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Forecast = api;
 })(typeof window !== 'undefined' ? window : this);
