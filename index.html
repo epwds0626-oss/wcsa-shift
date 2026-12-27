@@ -2140,7 +2140,7 @@ function MsetupListeners(){
   Mlisteners.folders=()=>mdb.ref(`${base}/folders`).off('value',fl);
 }
 
-window.MSS=function(s){Mst=s;MopenId=null;McloseND2();Mfld='all';['enya','marco'].forEach(x=>{const b=document.getElementById('mst-'+x);if(b)b.classList.toggle('mon',x===s);});MsetupListeners();if(Mvw==='chat')MonChatOpen();MR();MrefreshBadges();};
+window.MSS=function(s){MflushND();Mst=s;MopenId=null;McloseND2();Mfld='all';['enya','marco'].forEach(x=>{const b=document.getElementById('mst-'+x);if(b)b.classList.toggle('mon',x===s);});MsetupListeners();if(Mvw==='chat')MonChatOpen();MR();MrefreshBadges();};
 window.MSV=function(v){
   Mvw=v;
   ['dash','notes','chat','tasks','notice','search'].forEach(x=>{const el=document.getElementById('mv-'+x);if(el)el.style.display=x===v?'flex':'none';});
@@ -2255,15 +2255,18 @@ window.MRN=function(){
   }).join('');
 };
 
-window.MopenNote=function(id){MopenId=id;MRN();};
-window.McloseND=function(){MopenId=null;MRN();};
+window.MopenNote=function(id){MflushND();MopenId=id;MRN();};
+window.McloseND=function(){MflushND();MopenId=null;MRN();};
 function McloseND2(){MopenId=null;const nlw=document.getElementById('mnl-wrap');const nd=document.getElementById('mnd');if(nlw)nlw.style.display='flex';if(nd)nd.classList.remove('mopen');}
 
 var MmediaCache={};
 function MloadND(n){
   document.getElementById('mnd-num').textContent='#'+String(n.seq||1).padStart(3,'0');
-  document.getElementById('mnd-title').value=n.title||'';
-  document.getElementById('mnd-body').value=n.body||'';
+  // 【R8.12.28】打っている途中（保存待ち）のノートは、ほかの人の既読や返信が届いても、入力欄を古い文に戻さない
+  if(!(MndDirty&&MndDirty.st===Mst&&MndDirty.id===n.id)){
+    document.getElementById('mnd-title').value=n.title||'';
+    document.getElementById('mnd-body').value=n.body||'';
+  }
   if(window.wcsaNoteManual)window.wcsaNoteManual.show(Mst,n);   // マニュアルと同じ手順のノートは、マニュアルの今の内容を出す
   // 【R8.12.7】写真はノート本体ではなく stock_media/{店}/{ノートID} に置く。開いた時だけ読み、一度読んだら覚えておく
   const mk=Mst+'/'+n.id;
@@ -2291,7 +2294,7 @@ function MloadND(n){
   }).join('');
 }
 
-window.MdeleteNote=function(){if(!MopenId)return;if(!confirm('このノートを削除しますか？'))return;MgetDB().ref(`stock/${Mst}/notes/${MopenId}`).remove();MgetDB().ref(`stock_media/${Mst}/${MopenId}`).remove();delete MmediaCache[Mst+'/'+MopenId];MopenId=null;McloseND();MshowToast('削除しました');};
+window.MdeleteNote=function(){if(!MopenId)return;if(!confirm('このノートを削除しますか？'))return;clearTimeout(MndTimer);MndDirty=null;MgetDB().ref(`stock/${Mst}/notes/${MopenId}`).remove();MgetDB().ref(`stock_media/${Mst}/${MopenId}`).remove();delete MmediaCache[Mst+'/'+MopenId];MopenId=null;McloseND();MshowToast('削除しました');};
 window.MduplicateNote=function(){
   if(!MopenId)return;
   const n=MlocalNotes[Mst].find(x=>x.id===MopenId);if(!n)return;
@@ -2306,6 +2309,7 @@ window.MduplicateNote=function(){
   MshowToast('ノートを複製しました');
 };
 let MndTimer=null;
+var MndDirty=null; // 保存待ちのノート {st:店, id:ノートID}
 // 【R8.12.7】写真は長い辺1600pxのJPEGに縮小してから保存（スマホ写真3〜5MB→200〜400KB程度）。小さくならない時・GIF・失敗時は元のまま
 window.MshrinkImg=function(dataUrl,type,cb){
   if(!type||!type.startsWith('image/')||type==='image/gif'){cb(dataUrl,type);return;}
@@ -2348,7 +2352,16 @@ window.MrenderNoteMediaPreview=function(){
     return`<div class="mimg-preview-item">${thumb}<button class="mimg-rm" onclick="window.MnoteMedia.splice(${i},1);window.MnoteMediaDirty=true;MrenderNoteMediaPreview();MsaveND()">×</button></div>`;
   }).join('');
 };
-window.MsaveND=function(){if(MopenId===null)return;clearTimeout(MndTimer);MndTimer=setTimeout(()=>{const n=MlocalNotes[Mst].find(x=>x.id===MopenId);if(!n)return;const upd={title:document.getElementById('mnd-title')?.value||'',body:document.getElementById('mnd-body')?.value||'',date:Mtd()};if(window.MnoteMediaDirty){const arr=window.MnoteMedia.map(m=>({data:m.data,type:m.type,name:m.name||''}));MmediaCache[Mst+'/'+MopenId]=arr;MgetDB().ref(`stock_media/${Mst}/${MopenId}`).set(arr.length?arr:null);upd.mediaCount=arr.length||null;upd.media=null;window.MnoteMediaDirty=false;}MgetDB().ref(`stock/${Mst}/notes/${MopenId}`).update(upd);},600);};
+window.MsaveND=function(){if(MopenId===null)return;MndDirty={st:Mst,id:MopenId};clearTimeout(MndTimer);MndTimer=setTimeout(MflushND,600);};
+// 【R8.12.28】保存待ちの分をすぐ保存する。一覧に戻る・別のノートを開く・店を替える・画面を離れる前に呼ぶ（以前は0.6秒以内に閉じると消えていた）
+function MflushND(){
+  clearTimeout(MndTimer);if(!MndDirty)return;
+  const {st,id}=MndDirty;MndDirty=null;
+  const n=MlocalNotes[st].find(x=>x.id===id);if(!n)return;
+  const upd={title:document.getElementById('mnd-title')?.value||'',body:document.getElementById('mnd-body')?.value||'',date:Mtd()};
+  if(window.MnoteMediaDirty){const arr=window.MnoteMedia.map(m=>({data:m.data,type:m.type,name:m.name||''}));MmediaCache[st+'/'+id]=arr;MgetDB().ref(`stock_media/${st}/${id}`).set(arr.length?arr:null);upd.mediaCount=arr.length||null;upd.media=null;window.MnoteMediaDirty=false;}
+  MgetDB().ref(`stock/${st}/notes/${id}`).update(upd).catch(function(){alert('ノートを保存できませんでした。もう一度お試しください。');});
+}
 var McmtMedia=[];
 window.MhandleCmtFile=function(input){
   Array.from(input.files).forEach(file=>{
@@ -2733,6 +2746,7 @@ if(typeof db!=='undefined'&&db){
     }).observe(w,{attributes:true,attributeFilter:['style']});
   }
   document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='hidden')MflushND();
     if(document.visibilityState!=='visible'||!MisVisible())return;
     if(Mvw==='chat')MRC();else if(Mvw==='notice')MmarkNoticesRead();
     MrefreshBadges();
@@ -3324,7 +3338,7 @@ function loadS() {
         }
         S.shifts = d.shifts;
       }
-      if (d.wishes) S.wishes = d.wishes;
+      S.wishes = d.wishes || []; // 最後の1件が取り消された時も、画面から消す
       if (d.dayStatus) S.dayStatus = d.dayStatus;
       if (d.editedDays) S.editedDays = d.editedDays;
     }
@@ -3380,7 +3394,7 @@ function saveS() {
     if (!(k in now)) { upd[k] = null; n++; } // 消えた日付は削除
   });
   _saveSnap = now;
-  if (n) ref.update(upd);
+  if (n) ref.update(upd).catch(function(){ alert('シフトを保存できませんでした。電波を確かめて、もう一度お試しください。'); });
 }
 // loadS called after window loads
 
@@ -6337,15 +6351,41 @@ function renderWishPage() {
   renderWishList();
 }
 
+// 【R8.12.28】希望の保存。読み込みが終わる前に押すと、登録したように見えて消えていたので止める
+function wishReady() {
+  if (!db) { alert('通信できないため、保存できません。電波を確かめて、開き直してください。'); return false; }
+  if (!S._loaded) { alert('まだ読み込み中です。少し待ってから、もう一度押してください。'); return false; }
+  return true;
+}
+// 手元の一覧で全部を上書きせず、サーバーの最新の一覧に1件だけ足す・消す（ほかの人の希望を消さないため）
+function saveWishes(change, okMsg) {
+  db.ref(SHOPS[currentShop].dbKey + '/wishes').transaction(function(cur) {
+    return change(Array.isArray(cur) ? cur.filter(Boolean) : (cur ? Object.values(cur) : []));
+  }, function(err) {
+    if (err) alert('希望を保存できませんでした。電波を確かめて、もう一度お試しください。');
+    else showToast(okMsg);
+  });
+}
+function dropWish(item) { // 同じ中身の希望を1件だけ消す
+  return function(list) {
+    for (var i = 0; i < list.length; i++) {
+      var w = list[i];
+      if (w.name === item.name && w.date === item.date && w.type === item.type && (w.note || '') === (item.note || '')) { list.splice(i, 1); break; }
+    }
+    return list;
+  };
+}
+
 function addWish() {
   var name = document.getElementById('wishName').value;
   var date = document.getElementById('wishDate').value;
   var type = document.getElementById('wishType').value;
   var note = document.getElementById('wishNote').value;
   if (!date) return;
-  S.wishes.push({name:name, date:date, type:type, note:note});
+  if (!wishReady()) return;
+  if (S.wishes.some(function(w){ return w && w.name === name && w.date === date && w.type === type && (w.note || '') === note; })) { alert('同じ希望が、もう登録されています。'); return; }
   document.getElementById('wishNote').value = '';
-  renderWishList(); saveS();
+  saveWishes(function(list){ list.push({name:name, date:date, type:type, note:note}); return list; }, '希望を登録しました');
   // メール送信
   sendWishEmail(name, date, type, note);
 }
@@ -6388,9 +6428,8 @@ function removeWish(i) {
   if (!item) { renderWishList(); return; }
   var lbl = {off:'休み',lunch:'ランチ',dinner:'ディナー',all:'通し',work:'出勤'}[item.type] || item.type;
   if (!confirm(item.name + 'さんの ' + item.date + ' の「' + lbl + '」の希望を取り消しますか？')) return;
-  S.wishes.splice(i, 1);
-  renderWishList(); saveS();
-  if (typeof renderCal === 'function') renderCal();
+  if (!wishReady()) return;
+  saveWishes(dropWish(item), '希望を取り消しました'); // 一覧とカレンダーは、受信の処理（loadS）が描き直す
 }
 
 // ===== ADMIN =====
@@ -6428,8 +6467,8 @@ function renderAdminWishOverview() {
 function adminDeleteWish(i) {
   var sorted = S.wishes.slice().sort(function(a,b){ return a.date < b.date ? -1 : 1; });
   var item = sorted[i];
-  for (var j=0; j<S.wishes.length; j++) { if(S.wishes[j]===item){S.wishes.splice(j,1);break;} }
-  renderAdminWishOverview(); saveS();
+  if (!item || !wishReady()) return;
+  saveWishes(dropWish(item), '希望を削除しました');
 }
 function renderAdmin() {
   renderStaffList();
@@ -8497,9 +8536,28 @@ function wiGo(fn){ showHomeScreen(); wiClose(fn); }
   });
 })();
 
+// 【R8.12.28】通信が切れたまま入力して閉じると、入力した物が消える。5秒以上切れていたら画面の下に知らせ、つながったら消す
+function watchConn() {
+  if (!db) return;
+  var timer = null, bar = null;
+  db.ref('.info/connected').on('value', function(sn) {
+    clearTimeout(timer);
+    if (sn.val()) { if (bar) { bar.remove(); bar = null; } return; }
+    timer = setTimeout(function() {
+      if (bar) return;
+      bar = document.createElement('div');
+      bar.id = 'connBar'; bar.setAttribute('role', 'status');
+      bar.textContent = '⚠ 通信が切れています。つながるまで、この画面を閉じないでください。';
+      bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;background:#b3261e;color:#fff;padding:10px 14px calc(10px + env(safe-area-inset-bottom));font-size:14px;font-weight:700;line-height:1.5;text-align:center;z-index:10000;pointer-events:none';
+      document.body.appendChild(bar);
+    }, 5000);
+  });
+}
+
 // ===== INIT =====
 window.onload = function() {
   loadS();
+  watchConn();
   // スプラッシュ画面をWCSAの上に表示
   var splash = document.getElementById('mlogin-screen');
   if (splash) {
