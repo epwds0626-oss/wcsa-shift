@@ -1534,6 +1534,7 @@ function drawGloss(){
 /* ============================================================
    歩留まり・原価
    y: 標準歩留まり(%)  g: 1切れの標準重量(g)  b: 歩留まりの基準
+   任意 → u: 数え方（省略時は切れ）  price: 標準キロ単価  wk: 標準の丸の重量(kg)  pre: 重さボタン
    数値は一般的な目安。実測値で上書きして使う前提。
 ============================================================ */
 const B_SAKU='丸（ラウンド）→ 刺身用の柵', B_BLOCK='ブロック仕入れ → 皮・血合い・筋を除いた柵',
@@ -1541,7 +1542,7 @@ const B_SAKU='丸（ラウンド）→ 刺身用の柵', B_BLOCK='ブロック�
       B_KIRI='丸 → 切り身', B_HIRAKI='丸 → 開き';
 const YIELD = {
  'ヒラメ':{y:40,g:8,b:B_SAKU},'マダイ':{y:38,g:10,b:B_SAKU},'スズキ':{y:40,g:10,b:B_SAKU},
- 'カワハギ':{y:30,g:8,b:B_SAKU+'（肝は別）'},'クエ':{y:40,g:10,b:B_SAKU},'アンコウ':{y:50,g:40,b:'丸 → 鍋用の身・皮・肝（七つ道具）'},
+ 'カワハギ':{y:30,g:8,b:B_SAKU+'（肝は別）'},'クエ':{y:40,g:10,b:B_SAKU},'アンコウ':{y:70,g:150,b:'丸 → 鍋用に使える部分',u:'人前',price:2800,wk:10,pre:[['鍋・どぶ汁',150],['唐揚げ',70]]},
  'ホウボウ':{y:30,g:10,b:B_SAKU},'キンメダイ':{y:40,g:12,b:B_SAKU},'トラフグ':{y:25,g:5,b:B_SAKU+'（皮・アラ除く）'},
  'メバル':{y:35,g:10,b:B_SAKU},'本マグロ（赤身）':{y:85,g:15,b:B_BLOCK},'本マグロ（中トロ）':{y:80,g:15,b:B_BLOCK},
  'カツオ':{y:50,g:15,b:'丸 → 節（皮付き）'},'ブリ':{y:50,g:15,b:B_SAKU},'カンパチ':{y:48,g:12,b:B_SAKU},
@@ -1601,7 +1602,7 @@ function yPut(name,patch){
 }
 function yCur(f){
   const d=yDef(f), s=YS[f.n]||{};
-  return {y:s.y!=null?s.y:d.y, g:s.g!=null?s.g:d.g, price:s.price!=null?s.price:'', rate:s.rate!=null?s.rate:30,
+  return {y:s.y!=null?s.y:d.y, g:s.g!=null?s.g:d.g, price:s.price!=null?s.price:(d.price||''), wk:s.wk!=null?s.wk:(d.wk||''), u:d.u||'切れ', pre:d.pre||G_PRESET, rate:s.rate!=null?s.rate:30,
           ownY:s.y!=null, ownG:s.g!=null, b:d.b, dy:d.y, dg:d.g};
 }
 const yen=n=>isFinite(n)?'¥'+Math.round(n).toLocaleString('ja-JP'):'—';
@@ -1609,6 +1610,7 @@ const yen1=n=>isFinite(n)?'¥'+(n<100?n.toFixed(1):Math.round(n).toLocaleString(
 const num=v=>{const x=parseFloat(String(v).replace(/[,，¥円%％g]/g,''));return isFinite(x)?x:NaN;};
 
 function yieldCard(f){
+  const u=yCur(f).u, one=u==='切れ'?'1切れ':'1'+u;
   return `<div class="yc" id="yc">
     <div class="yc-head"><h3>歩留まり・原価</h3><span class="yc-basis" id="ycBasis"></span></div>
     <div class="yc-grid">
@@ -1618,16 +1620,24 @@ function yieldCard(f){
       <div class="yc-f"><label for="ycW">丸の重量</label>
         <div class="yc-in"><input id="ycW" inputmode="decimal" placeholder="例 1.2"><span>kg</span></div>
         <div class="yc-def" id="ycWamt">1尾（1本）の重さ</div></div>
-      <div class="yc-f"><label for="ycG">1切れの重さ</label>
+      <div class="yc-f"><label for="ycG">${one}の重さ</label>
         <div class="yc-in"><input id="ycG" inputmode="decimal"><span>g</span></div>
         <div class="yc-pre" id="ycPre"></div></div>
     </div>
     <div class="yc-out yc-out4">
-      <div class="yc-o main"><div class="l">1切れの原価</div><div class="v" id="ycCut">—</div><div class="s" id="ycCutS"></div></div>
-      <div class="yc-o"><div class="l">取れる切れ数</div><div class="v" id="ycCnt">—</div><div class="s" id="ycCntS"></div></div>
+      <div class="yc-o main"><div class="l">${one}の原価</div><div class="v" id="ycCut">—</div><div class="s" id="ycCutS"></div></div>
+      <div class="yc-o"><div class="l">${u==='切れ'?'取れる切れ数':'1尾で取れる数'}</div><div class="v" id="ycCnt">—</div><div class="s" id="ycCntS"></div></div>
       <div class="yc-o"><div class="l">1尾の仕入れ額</div><div class="v" id="ycAmt">—</div><div class="s" id="ycAmtS"></div></div>
-      <div class="yc-o"><div class="l">1切れの売価目安</div><div class="v" id="ycSell">—</div><div class="s" id="ycSellS"></div></div>
+      <div class="yc-o"><div class="l">${one}の売価目安</div><div class="v" id="ycSell">—</div><div class="s" id="ycSellS"></div></div>
     </div>
+    ${u==='切れ'?'':`<div class="yc-more">
+      <div class="yc-sub">
+        <div class="yc-f"><label for="ycNet">さばいた後の重さ（使える部分）</label>
+          <div class="yc-in"><input id="ycNet" inputmode="decimal" placeholder="例 7"><span>kg</span></div>
+          <div class="yc-def">量った時だけ入力</div></div>
+      </div>
+      <div class="yc-res" id="ycNetRes"></div>
+    </div>`}
     <details class="yc-more">
       <summary>歩留まり率・原価率を変える</summary>
       <div class="yc-sub">
@@ -1646,10 +1656,9 @@ function yieldCard(f){
 
 function drawYieldValues(){
   const f=cur, c=yCur(f); if(!$('#yc')) return;
-  const s=YS[f.n]||{};
   $('#ycBasis').textContent='基準：'+c.b;
   $('#ycPrice').value=c.price===''?'':Number(c.price).toLocaleString('ja-JP');
-  $('#ycW').value=s.wk?s.wk:'';
+  $('#ycW').value=c.wk;
   $('#ycY').value=c.y; $('#ycG').value=c.g; $('#ycRate').value=c.rate;
   $('#ycSync').textContent=ySyncNote;
   yCalc();
@@ -1660,7 +1669,7 @@ function yCalc(){
   const wk=num($('#ycW').value), w=wk*1000;                 // kg → g
   const okP=price>0, okY=y>0&&y<=100, okG=g>0, okW=wk>0, okR=rate>0&&rate<100;
 
-  $('#ycPre').innerHTML=G_PRESET.map(([l,v])=>`<button type="button" data-g="${v}" aria-pressed="${g===v}">${l}${v}g</button>`).join('');
+  $('#ycPre').innerHTML=c.pre.map(([l,v])=>`<button type="button" data-g="${v}" aria-pressed="${g===v}">${l}${v}g</button>`).join('');
   $('#ycPre').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#ycG').value=b.dataset.g;yPut(f.n,{g:+b.dataset.g});yCalc();});
   $('#ycYdef').innerHTML=c.ownY&&c.y!==c.dy
     ? `店の値／標準 ${c.dy}% <button type="button" id="ycYreset">標準に戻す</button>`
@@ -1677,8 +1686,19 @@ function yCalc(){
   // 丸の重量 → 可食部 ÷ 1切れg ＝ 切れ数
   const edible=okW&&okY?w*y/100:NaN;
   const cnt=isFinite(edible)&&okG?Math.floor(edible/g):NaN;
-  $('#ycCnt').textContent=isFinite(cnt)?cnt+'切れ':'—';
+  $('#ycCnt').textContent=isFinite(cnt)?cnt+c.u:'—';
   $('#ycCntS').textContent=isFinite(edible)?`可食部 約${Math.round(edible).toLocaleString('ja-JP')}g ÷ ${g}g`:'丸の重量を入れると出ます';
+  // さばいた後の重さ ÷ 丸の重量 ＝ 実測の歩留まり
+  const nr=$('#ycNetRes');
+  if(nr){
+    const nk=num($('#ycNet').value), my=okW&&nk>0?Math.round(nk/wk*1000)/10:NaN;
+    if(!isFinite(my)) nr.textContent='丸の重量と、さばいた後の重さを入れると、歩留まりが出ます';
+    else if(my>100) nr.textContent='さばいた後の重さが、丸の重量より大きくなっています';
+    else{
+      nr.innerHTML=`実測の歩留まり <b>${my}%</b>（${nk}kg ÷ ${wk}kg）`+(my===y?' 使用中':'<button type="button" class="btn" id="ycNetUse">この値を使う</button>');
+      const ub=$('#ycNetUse'); if(ub) ub.onclick=()=>{yPut(f.n,{y:my});$('#ycY').value=my;yCalc();};
+    }
+  }
   $('#ycAmt').textContent=okP&&okW?yen(price*wk):'—';
   $('#ycAmtS').textContent=okP&&okW?`${wk}kg × ${price.toLocaleString('ja-JP')}円`:'';
   $('#ycSell').textContent=isFinite(cut)&&okR?yen(cut/(rate/100)):'—';
@@ -1691,6 +1711,7 @@ function bindYield(){
   $('#ycPrice').onblur=e=>{const v=num(e.target.value);e.target.value=isFinite(v)?v.toLocaleString('ja-JP'):'';};
   $('#ycPrice').onfocus=e=>{const v=num(e.target.value);e.target.value=isFinite(v)?v:'';};
   $('#ycW').oninput=e=>{const v=num(e.target.value);yPut(f.n,{wk:v>0?v:null});yCalc();};
+  if($('#ycNet')) $('#ycNet').oninput=yCalc;
   $('#ycY').oninput=e=>{const v=num(e.target.value);if(v>0&&v<=100)yPut(f.n,{y:v});yCalc();};
   $('#ycG').oninput=e=>{const v=num(e.target.value);if(v>0)yPut(f.n,{g:v});yCalc();};
   $('#ycRate').oninput=e=>{const v=num(e.target.value);if(v>0&&v<100)yPut(f.n,{rate:v});yCalc();};
