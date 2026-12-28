@@ -117,6 +117,11 @@ details.ch[open]>summary::after{content:"▲"}
 .tw td:first-child,.tw th:first-child{min-width:5.5em}
 .tw th,.tw td{border:1px solid var(--border);padding:6px 8px;vertical-align:top;text-align:left}
 .tw th{background:var(--surface2);font-size:13px}
+.mz{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:12px 0}
+.mz a{display:block;color:var(--text);text-decoration:none;font-weight:800}
+.mz img{display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:8px;margin-top:4px}
+.mz-b{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.mz-b a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .todo{border:1px dashed var(--accent);border-radius:10px;padding:8px 12px;margin-top:10px;background:var(--surface2)}
 .todo ul{list-style:none;padding-left:0}
 .todo li::before{content:"☐ ";color:var(--accent);font-weight:900}
@@ -300,6 +305,13 @@ var GUIDES=[
 </tbody></table></div>
 <p><b>守るべきこと</b>：えこひいきをしない。休憩と休日を確実に取らせる。労働時間は正しく記録する。仲間の健康と生活を守ることは、店を守ることと同じです。</p>
 <div class="todo"><b>明日からやること</b><ul><li>今日良かったスタッフの行動を1つ、具体的に褒める</li><li>今月中に、全員と5分ずつ一対一で話す</li></ul></div>`},
+{id:'mensetsu',t:'面接のやり方（面接シート）',html:`
+<p class="pt"><b>面接には、必ずこのシートを使います。</b>準備10分、面接30分、採点5分で進めます。話の上手さより、素直さを見ます。</p>
+<div class="mz-b"><a class="btn pri" href="img/mensetsu/mensetsu-sheet.pdf" target="_blank" rel="noopener">🖨 3枚とも開く・印刷</a><a class="btn" href="img/mensetsu/mensetsu-kinyu.pdf" target="_blank" rel="noopener">✏️ 記入シートだけ開く・印刷</a></div>
+<ul><li><b>進行表と質問集</b>：手元に置いて、何度も使う</li><li><b>記入シート</b>：応募者ごとに、面接する人の数だけ印刷する</li></ul>
+<p class="note">画像を押すと、大きく開きます。</p>
+<div class="mz"><a href="img/mensetsu/mensetsu-1.webp" target="_blank" rel="noopener">1. 進行表<img src="img/mensetsu/mensetsu-1.webp" width="1405" height="1987" loading="lazy" alt="面接の進行表。時間ごとのやる事、話す言葉の例、伝える条件、聞かない事"></a><a href="img/mensetsu/mensetsu-2.webp" target="_blank" rel="noopener">2. 質問集<img src="img/mensetsu/mensetsu-2.webp" width="1405" height="1987" loading="lazy" alt="質問集。12問の良い答え、注意する答え、もう一押し"></a><a href="img/mensetsu/mensetsu-3.webp" target="_blank" rel="noopener">3. 記入シート<img src="img/mensetsu/mensetsu-3.webp" width="1405" height="1987" loading="lazy" alt="面接記入シート。応募者の希望、答えの記録、採点、結果"></a></div>
+<p><b>守るべきこと</b>：記入したシートは個人情報です。鍵のかかる場所にしまい、面接する人以外に見せません。</p>`},
 {id:'kaizen',t:'店をさらに良くする習慣',html:`
 <p class="pt"><b>店は、大きな改革よりも、小さな改善の積み重ねで良くなります。</b>「気づく→考える→一つ変える→確かめる」を、毎日・毎週・毎月の習慣にします。日報の「改善提案」は、この①〜③を書く場所です。</p>
 <div class="dg"><div class="dg-t">小さな改善を、何度も回す</div>
