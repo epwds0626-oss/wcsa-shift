@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="admin-pw.js?v=20261231"></script>
 <title>マニュアルノート</title>
 <style>
 :root{
@@ -209,7 +210,6 @@ var RULE_IMGS=[
 var firebaseConfig={apiKey:"AIzaSyA3YVQwyAudMEZJs_rfEW8IHfxh4Grvlbw",authDomain:"wcsa-shift.firebaseapp.com",databaseURL:"https://wcsa-shift-default-rtdb.firebaseio.com",projectId:"wcsa-shift",storageBucket:"wcsa-shift.firebasestorage.app",messagingSenderId:"521554404721",appId:"1:521554404721:web:f59a570dd7e10f3aed82d0"};
 var db=null;
 try{ if(!firebase.apps.length)firebase.initializeApp(firebaseConfig); db=firebase.database(); }catch(e){ db=null; }
-var ADMIN_PASS="0626";
 var SHOP_COLORS={enya:"#8a5f00",marco:"#1a62a8"};
 var SHOP_SOFT={enya:"rgba(176,125,0,0.12)",marco:"rgba(26,127,191,0.12)"};
 var SLOT_COLORS={"仕込み":"#0a7d4f","準備":"#0a7d4f","開店準備":"#0a7d4f","ディナー準備":"#9a5a00","ランチ営業":"#1a5fa0","ランチ":"#1a5fa0","営業開始":"#1a5fa0","営業中":"#c0001a","ディナー営業":"#c0001a","ディナー":"#c0001a","揚げ作業":"#c0001a","調理":"#c0001a","洗浄":"#1a5fa0","提供":"#9a5a00","仕上げ":"#9a5a00","ミーティング":"#7a5cc0","電話応対":"#1a5fa0","予約":"#1a5fa0","案内":"#1a5fa0","会計":"#7a5cc0","清掃":"#555","清掃(毎日)":"#555","清掃(週1)":"#555","閉店作業":"#555","閉店":"#555","クローズ":"#555","厨房":"#555","デシャップ":"#555","ホール":"#555","戸締まり":"#333"};
@@ -950,10 +950,13 @@ function goHome(){
 function toggleLock(){if(state.admin){state.admin=false;document.getElementById('lockBtn').className='lockbtn';document.getElementById('lockBtn').textContent='🔒';render();return;}openPwSheet();}
 function openPwSheet(){
   var s=document.getElementById('sheet');s.className='sheet pw-sheet';
-  s.innerHTML='<div class="sheet-head"><h3>&#128274; 管理者ログイン</h3><button class="sheet-close" onclick="closeSheet()">&times;</button></div><div class="sheet-body"><div class="field" style="margin-bottom:8px"><input class="inp" id="pwInp" type="tel" inputmode="numeric" placeholder="パスワード" style="text-align:center;letter-spacing:4px;font-size:20px" autocomplete="off"></div><div class="pw-err" id="pwErr">パスワードが違います</div><div class="save-row"><button class="ebtn pri" onclick="checkPw()">ログイン</button></div></div>';
+  s.innerHTML='<div class="sheet-head"><h3>&#128274; 管理者ログイン</h3><button class="sheet-close" onclick="closeSheet()">&times;</button></div><div class="sheet-body"><div class="field" style="margin-bottom:8px"><input class="inp" id="pwInp" type="password" placeholder="パスワード" style="text-align:center;font-size:20px" autocomplete="off"></div><div class="pw-err" id="pwErr">パスワードが違います</div><div class="save-row"><button class="ebtn pri" onclick="checkPw()">ログイン</button></div></div>';
   openSheet();setTimeout(function(){var el=document.getElementById('pwInp');if(el){el.focus();el.onkeydown=function(e){if(e.key==='Enter')checkPw();};}},100);
 }
-function checkPw(){var raw=(document.getElementById('pwInp').value||'').replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).trim();if(raw===ADMIN_PASS){state.admin=true;document.getElementById('lockBtn').className='lockbtn on';document.getElementById('lockBtn').textContent='🔓';closeSheet();render();}else{document.getElementById('pwErr').style.display='block';}}
+function checkPw(){var inp=document.getElementById('pwInp'),err=document.getElementById('pwErr');err.style.display='none';
+  AdminPw.check(db,inp.value).then(function(r){if(!inp.isConnected||!document.getElementById('overlay').classList.contains('show'))return;   // 待つ間に閉じた時は何もしない
+    if(r!=='ok'){err.textContent=AdminPw.MSG[r];err.style.display='block';return;}
+    state.admin=true;document.getElementById('lockBtn').className='lockbtn on';document.getElementById('lockBtn').textContent='🔓';closeSheet();render();});}
 function addPos(){var name=prompt('新しいポジション名');if(!name)return;name=cleanKey(name);curList().push({name:name,note:"",timeline:[],manual:[]});save();render();}
 function editPos(i){var p=curList()[i];var name=prompt('ポジション名を編集',p.name);if(name===null)return;name=cleanKey(name);if(!name)return;p.name=name;save();render();}
 function delPos(i){var p=curList()[i];if(!confirm('「'+p.name+'」を削除しますか？'))return;curList().splice(i,1);save();render();}

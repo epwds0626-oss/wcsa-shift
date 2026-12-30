@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="admin-pw.js?v=20261231"></script>
 <script src="forecast.js?v=20261227b"></script>
 <title>今日の仕込み</title>
 <style>
@@ -234,7 +235,6 @@ var state={
   shiftNames:[], fixedNames:[], settings:{notify:true}, admin:false,
   orders:{}, orderLib:{}, longs:{}, ofilter:'open', fd:null, fdShop:null, prepOpen:(localStorage.getItem('shk_prep')!=='0'), prepAll:false
 };
-var ADMIN_PASS="0626";
 var refs=[];
 
 /* ===== 日付ユーティリティ ===== */
@@ -866,12 +866,14 @@ function setOrderTo(name,on){var t=orderTo();var i=t.indexOf(name);if(on&&i<0)t.
 function toggleLock(){
   if(state.admin){state.admin=false;lockUI();if(state.view==='lib')setView('board');else render();return;}
   document.getElementById('sheet').innerHTML='<div class="sh"><h3>管理者</h3><button class="x" onclick="closeSheet()">&#10005;</button></div><div class="sb">'+
-   '<div class="field"><label>パスワード</label><input class="inp" type="password" inputmode="numeric" id="pwInp" onkeydown="if(event.key===\'Enter\')checkPw()"></div><div class="err" id="pwErr">パスワードが違います</div>'+
+   '<div class="field"><label>パスワード</label><input class="inp" type="password" id="pwInp" onkeydown="if(event.key===\'Enter\')checkPw()"></div><div class="err" id="pwErr">パスワードが違います</div>'+
    '<div class="btns"><button class="btn sec" onclick="closeSheet()">やめる</button><button class="btn pri" onclick="checkPw()">開く</button></div></div>';
   document.getElementById('ov').classList.add('show');setTimeout(function(){var e=document.getElementById('pwInp');if(e)e.focus();},100);
 }
-function checkPw(){var raw=(document.getElementById('pwInp').value||'').replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);}).trim();
-  if(raw===ADMIN_PASS){state.admin=true;lockUI();closeSheet();render();toast('管理者モード');}else document.getElementById('pwErr').style.display='block';}
+function checkPw(){var inp=document.getElementById('pwInp'),err=document.getElementById('pwErr');err.style.display='none';
+  AdminPw.check(db,inp.value).then(function(r){if(!inp.isConnected||!document.getElementById('ov').classList.contains('show'))return;   // 待つ間に閉じた時は何もしない
+    if(r!=='ok'){err.textContent=AdminPw.MSG[r];err.style.display='block';return;}
+    state.admin=true;lockUI();closeSheet();render();toast('管理者モード');});}
 function lockUI(){var b=document.getElementById('lockBtn');b.className='hbtn'+(state.admin?' on':'');b.innerHTML=state.admin?'&#128275;':'&#128274;';}
 
 /* ===== 作業リスト管理（管理者） ===== */
