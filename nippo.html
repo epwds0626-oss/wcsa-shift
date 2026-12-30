@@ -1033,6 +1033,18 @@ async function setPw(){
   $('cfgPw').value='';toast(SHOP[state.shop].name+'の店長用パスワードを設定しました');
 }
 
+// ===== 日付が変わったら今日の日報に進める【R8.12.31】 =====
+// 開いたまま翌日になると、前の日の日報のままだった。書きかけがある時と、自分で選んだ別の日は動かさない
+var curDay=defaultDate();
+function rollDay(){
+  var t=defaultDate(); if(t===curDay||state.dirty)return;
+  var was=state.date===curDay; curDay=t; if(!was)return;
+  state.date=t;
+  if(state.view==='write'&&$('lock').hidden){load();toast('日付が変わったので、今日の日報にしました')}
+}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')rollDay()});
+setInterval(rollDay,60000);
+
 window.addEventListener('beforeunload',function(e){if(state.dirty){e.preventDefault();e.returnValue=''}});
 boot();
 </script>

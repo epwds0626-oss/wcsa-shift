@@ -1133,8 +1133,20 @@ function openAna(i){
   $('editModal').hidden=false;
 }
 
+// ===== 日付が変わったら「仕入れた日」を今日に進める【R8.12.31】 =====
+// 仕入帳を開いたまま翌日になると、前の日の日付で保存されていた。入力の途中と、自分で選んだ日付は動かさない
+var curDay=todayISO();
+function rollDay(){
+  var t=todayISO();
+  if(t===curDay||state.rows.length||$('txtIn').value.trim()||!$('photoBox').hidden)return;
+  if($('fDate').value===curDay)$('fDate').value=t;
+  curDay=t;
+}
+
 // ===== 起動 =====
 function boot(){
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')rollDay()});
+  setInterval(rollDay,60000);
   var q=new URLSearchParams(location.search),s=q.get('shop');
   if(s==='enya'||s==='marco')state.shop=s;
   $('shopTag').textContent=SHOPNAME[state.shop];

@@ -2051,8 +2051,19 @@ function Mhighlight(s,q){if(!q)return Mesc(s);return Mesc(s).replace(new RegExp(
 function Mtd(){const d=new Date();return(d.getMonth()+1)+'/'+(d.getDate());}
 function MtdFull(){const d=new Date();return d.getFullYear()+'-'+(String(d.getMonth()+1).padStart(2,'0'))+'-'+String(d.getDate()).padStart(2,'0');}
 function Mnt(){const d=new Date();return d.getHours()+':'+(String(d.getMinutes()).padStart(2,'0'));}
-function MisOD(due){if(!due||due==='毎日'||due==='-')return false;const p=due.match(/^(\d+)\/(\d+)$/);if(!p)return false;return new Date(new Date().getFullYear(),+p[1]-1,+p[2])<new Date();}
-function MisSoon(due){if(!due||due==='毎日'||due==='-')return false;const p=due.match(/^(\d+)\/(\d+)$/);if(!p)return false;const diff=(new Date(new Date().getFullYear(),+p[1]-1,+p[2])-new Date())/86400000;return diff>=0&&diff<=3;}
+// 【R8.12.31】期限は「月/日」だけなので、作った日（IDに入っている時刻）から何年の期限かを決める。年末に作った「1/5」が期限切れになっていた
+// 期限の当日は「期限切れ」ではなく「期限間近」にする
+function MdueDays(due,id){ // 期限まであと何日か（今日＝0、過ぎたらマイナス、日付でなければ null）
+  const p=String(due||'').match(/^(\d+)\/(\d+)$/);if(!p)return null;
+  const n=new Date(),today=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+  let made=0;const C='-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  if(/^-[\w-]{19}$/.test(id||''))for(let i=0;i<8;i++)made=made*64+C.indexOf(id[i]);
+  let d=new Date(n.getFullYear(),+p[1]-1,+p[2]);
+  if(made){const m=new Date(made);d=new Date(m.getFullYear(),+p[1]-1,+p[2]);if(m-d>90*86400000)d=new Date(m.getFullYear()+1,+p[1]-1,+p[2]);}
+  return Math.round((d-today)/86400000);
+}
+function MisOD(due,id){const n=MdueDays(due,id);return n!==null&&n<0;}
+function MisSoon(due,id){const n=MdueDays(due,id);return n!==null&&n>=0&&n<=3;}
 window.MshowToast=function(msg){const t=document.getElementById('mtoast');t.textContent=msg;t.classList.add('mshow');setTimeout(()=>t.classList.remove('mshow'),2500);};
 
 // ヘッダーバッジ更新
@@ -2110,13 +2121,13 @@ function MsetupListeners(){
     const d=snap.val()||{};
     MlocalTasks[Mst]=Object.values(d).sort((a,b)=>{
       if(!a.done&&b.done)return -1;if(a.done&&!b.done)return 1;
-      if(MisOD(a.due)&&!MisOD(b.due))return -1;if(!MisOD(a.due)&&MisOD(b.due))return 1;
-      if(MisSoon(a.due)&&!MisSoon(b.due))return -1;if(!MisSoon(a.due)&&MisSoon(b.due))return 1;
+      if(MisOD(a.due,a.id)&&!MisOD(b.due,b.id))return -1;if(!MisOD(a.due,a.id)&&MisOD(b.due,b.id))return 1;
+      if(MisSoon(a.due,a.id)&&!MisSoon(b.due,b.id))return -1;if(!MisSoon(a.due,a.id)&&MisSoon(b.due,b.id))return 1;
       return 0;
     });
     if(Mvw==='tasks')MRT();
     // タスクバッジ
-    const overdue=MlocalTasks[Mst].filter(t=>!t.done&&MisOD(t.due)).length;
+    const overdue=MlocalTasks[Mst].filter(t=>!t.done&&MisOD(t.due,t.id)).length;
     const tb=document.getElementById('mtaskbadge');if(tb){tb.style.display=overdue>0?'flex':'none';tb.textContent=overdue;}
     if(Mvw==='dash')MRDash();
   });
@@ -2179,9 +2190,9 @@ function MRDash(){
   const chats=MlocalChat[Mst];
   const unconfirmedNotes=notes.filter(n=>!(n.readers&&Object.values(n.readers).includes(MuserName))).length;
   const openTasks=tasks.filter(t=>!t.done).length;
-  const overdueTasks=tasks.filter(t=>!t.done&&MisOD(t.due)).length;
+  const overdueTasks=tasks.filter(t=>!t.done&&MisOD(t.due,t.id)).length;
   const chatUnread=MchatUnreadCount();
-  const soonTasks=tasks.filter(t=>!t.done&&MisSoon(t.due));
+  const soonTasks=tasks.filter(t=>!t.done&&MisSoon(t.due,t.id));
   const importantNotes=notes.filter(n=>n.important).slice(0,3);
   const recentNotices=notices.slice(0,3);
   el.innerHTML=`
@@ -2563,7 +2574,7 @@ function MRT(){
   if(!tasks.length){el.innerHTML='<div class="mempty">タスクがありません</div>';return;}
   el.innerHTML=tasks.map(t=>{
     const av=MgetAV(t.assign);
-    const dc=t.done?'mddn':MisOD(t.due)?'mdov':MisSoon(t.due)?'mdw':'mdok';
+    const dc=t.done?'mddn':MisOD(t.due,t.id)?'mdov':MisSoon(t.due,t.id)?'mdw':'mdok';
     return`<div class="mtr2">
       <div class="mchk${t.done?' mon':''}" onclick="MtoggleTask('${t.id}')">
         ${t.done?'<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#fff" stroke-width="2.5"><polyline points="1,5.5 4,8 9,2"/></svg>':''}

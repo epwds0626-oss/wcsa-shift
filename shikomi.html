@@ -900,6 +900,22 @@ function renderLib(){
 function delLib(pk,k,name){if(!db)return;if(!confirm('「'+name+'」を作業リストから消しますか？\n（今日までの作業記録は消えません）'))return;db.ref(base()+'/lib/'+pk+'/'+k).remove();toast('削除しました');}
 function setNotify(on){if(!db)return;db.ref(base()+'/settings/notify').set(!!on);state.settings.notify=!!on;render();}
 
+/* ===== 日付が変わったら「今日」に進める【R8.12.31】 =====
+   アプリを開いたまま翌日になると、前の日の表のままで、作業が前の日に入っていた。
+   深夜の片付け中に切り替わらないよう朝5時から。入力の途中と、自分で選んだ別の日は動かさない */
+var curDay=todayKey();
+function rollDay(){
+  var t=todayKey();
+  if(t===curDay||new Date().getHours()<5||document.getElementById('ov').classList.contains('show'))return;
+  var was=state.date===curDay;curDay=t;
+  FC.shop=null;FC.wx=null;state.fdShop=null; // 来客予測と実績も新しい日の分を読み直す
+  if(was)state.date=t;
+  load();
+  if(was)toast('日付が変わったので、今日の表にしました');
+}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')rollDay();});
+setInterval(rollDay,60000);
+
 /* ===== 起動 ===== */
 segActive('shopSeg','shop',state.shop);
 load();
