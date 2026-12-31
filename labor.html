@@ -350,7 +350,7 @@ table.gapd .gap-det th{font-size:12.5px;color:var(--sub);font-weight:700}
         <label class="btn" for="ledgerFile" style="display:inline-block">台帳Excelを取込（預金台帳・現金出納帳／複数可）</label>
         <input id="ledgerFile" type="file" accept=".xlsx,.xlsm,.xls" multiple hidden>
         <label class="note" for="cardFee">カード手数料 <input id="cardFee" type="number" min="0" max="10" step="0.01" style="width:64px"> %</label>
-        <label class="note" for="marcoFood">マルコ食材費（別口座分）¥<input id="marcoFood" type="number" min="0" step="1000" style="width:96px">/月</label>
+        <label class="note" for="marcoFood">マルコ食材費（別口座分・実額がない月の見込み）¥<input id="marcoFood" type="number" min="0" step="1000" style="width:96px">/月</label>
         <label class="note" for="marcoFixed">マルコ固定費（家賃込み）¥<input id="marcoFixed" type="number" min="0" step="1000" style="width:96px">/月</label>
       </div>
       <div class="toolbar">
@@ -1843,6 +1843,9 @@ function ledgerDepMonths(L){return new Set(L.filter(r=>r.kind==="預金台帳").
 function ledgerFyMonths(fy){const o=[];for(let i=0;i<12;i++){const d=new Date(fy-1,9+i,1);o.push(d.getFullYear()+"/"+String(d.getMonth()+1).padStart(2,"0"))}return o}
 function ledgerNextYm(ym){const d=new Date(+ym.slice(0,4),+ym.slice(5,7),1);return d.getFullYear()+"/"+String(d.getMonth()+1).padStart(2,"0")}
 const MARCO_FROM="2025/11";
+// マルコの口座から問屋へ振り込んだ仕入の実額（税込・仕入れた月）。筑波銀行の振込明細から。ある月は設定の月額（概算）の代わりに使う【R8.12.31】
+//   2026/9＝10/15振込、2026/10＝11/16振込、2026/11＝次の振込 609,479 から東日本クリーンエイド 10,780（仕入でない）を除いた額
+const MARCO_FOOD_ACTUAL={"2026/09":421518,"2026/10":535975,"2026/11":598699};
 function ledgerCalc(){
   if(ledgerCalc._c&&ledgerCalc._v===JSON.stringify([cfg.ledgers&&Object.keys(cfg.ledgers),cfg.ledgerOff,cfg.marcoFood,cfg.marcoFixed,cfg.cardFee]))return ledgerCalc._c;
   const L=ledgerAll(), dep=ledgerDepMonths(L), sum=(f,ym)=>L.reduce((a,r)=>a+((r[f]||{})[ym]||0),0);
@@ -1853,7 +1856,7 @@ function ledgerCalc(){
     const mk=ms.reduce((a,m)=>a+sum("market",m),0)/(ms.length||1);
     const an=L.reduce((a,r)=>a+((r.annual||{})[String(fy)]||0),0)/12;
     const marco=ym>=MARCO_FROM;
-    const fv=sum("food",ym)+mk+(marco?mf:0);
+    const fv=sum("food",ym)+mk+(marco?(MARCO_FOOD_ACTUAL[ym]!=null?MARCO_FOOD_ACTUAL[ym]:mf):0);
     if(dep.has(ledgerNextYm(ym)))food[ym]=fv; else foodPart[ym]=fv;   // 翌月の台帳（N月問屋支払）まで揃って確定
     fixed[ym]=sum("fixed",ym)+an+sum("fee",ym)*fr/(1-fr)*1.1+(marco?mx:0);
   });
