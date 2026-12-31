@@ -339,7 +339,7 @@ table.gapd .gap-det th{font-size:12.5px;color:var(--sub);font-weight:700}
       <span class="legend"><span style="--c:var(--ok)">目標以内</span><span style="--c:var(--warn)">+5pt以内</span><span style="--c:var(--crit)">超過</span></span>
       <label for="tax" class="note">売上の基準 <select id="tax" style="width:auto"><option>税抜</option><option>税込</option></select></label>
       <button class="btn" id="clearSales" type="button">売上を全消去</button></div>
-    <div class="toolbar"><label for="foodMode" class="note">食材費の計算 <select id="foodMode" style="width:auto"><option value="rate">売上×原価率</option><option value="ledger">台帳の仕入から</option></select></label>
+    <div class="toolbar"><label for="foodMode" class="note">食材費の計算 <select id="foodMode" style="width:auto"><option value="avg">実際の仕入れ（四半期の平均）</option><option value="rate">売上×原価率</option><option value="ledger">台帳の仕入から</option></select></label>
       <span class="note">原価率</span>
       <label for="frHonten" class="note">本店 <input id="frHonten" type="number" min="0" max="100" step="0.5" style="width:58px"> %</label>
       <label for="frMarco" class="note">マルコ <input id="frMarco" type="number" min="0" max="100" step="0.5" style="width:58px"> %</label>
@@ -354,7 +354,7 @@ table.gapd .gap-det th{font-size:12.5px;color:var(--sub);font-weight:700}
         <label class="note" for="marcoFixed">マルコ固定費（家賃込み・実額がない月の見込み）¥<input id="marcoFixed" type="number" min="0" step="1000" style="width:96px">/月</label>
       </div>
       <div class="toolbar">
-        <label class="note" for="execPay">役員報酬（会社負担の社保込み）¥<input id="execPay" type="number" min="0" step="1000" style="width:104px">/月 → 人件費</label>
+        <label class="note" for="execPay">役員報酬（会社負担の社保込み）¥<input id="execPay" type="number" min="0" step="1000" style="width:104px">/月 → 人件費（給与システムの「管理」の月給者が入っている時は使わない）</label>
         <label class="note" for="execHonten">うち本店 <input id="execHonten" type="number" min="0" max="100" step="1" style="width:58px"> %（残りはマルコ）</label>
         <label class="note" for="bonusYear">賞与（年間合計・会社負担込み）¥<input id="bonusYear" type="number" min="0" step="1000" style="width:110px">/年 → ÷12で毎月の固定費</label>
       </div>
@@ -509,7 +509,9 @@ function applyEmployees(list){
       shaho:ins&&e.shakai==="加入", koyo:ins&&e.koyo==="加入",
       kaigo:ins&&e.shakai==="加入"&&age!==null&&age>=40&&age<65,
       age, home:e.store==="マルコ"?"マルコ":"本店", hire:e.hireDate||"", leave:e.leaveDate||"",
-      include:prev.fromPayroll&&prev.include!==undefined?prev.include:!(e.dept==="管理"),
+      // 【R8.12.31】部門「管理」の月給者（社長・経理）も人件費に入れる。以前は初めから外していたので、保存値を一度だけ「入れる」に直す
+      include:e.dept==="管理"?(type==="月給"?(prev.kanriIn?prev.include!==false:true):(prev.fromPayroll&&prev.include!==undefined?prev.include:false)):(prev.fromPayroll&&prev.include!==undefined?prev.include:true),
+      kanri:e.dept==="管理"&&type==="月給", kanriIn:e.dept==="管理"&&type==="月給",
       prov:false, fromMaster:true, fromPayroll:true};
     n++;
   });
@@ -778,8 +780,8 @@ function renderAnnual(fy,months,M,fhOk,labNote){
       <td class="sl">${y(ms.s)}${yoy(ms.s,pv.マルコ)}</td><td>${y(ms.c)}</td><td class="rt">${fr(pct(ms.cm,ms.sl))}</td>
       <td class="sl rt">${y(m.fh)}${yoy(m.fh,pv.fh)}</td>
       <td class="sl">${y(allS)}${yoy(cc,cp)}</td><td><b>${y(allC)}</b></td><td class="rt">${fr(pct(allCM,allSL))}</td>
-      ${(()=>{const rateMode=(cfg.foodMode||"rate")==="rate";
-        const f=rateMode?hs.s*foodRateH()+ms.s*foodRateM()+m.fh*num(cfg.fhRate!=null?cfg.fhRate:55)/100:foodYen(k);const fo=rateMode?{src:"台帳"}:(typeof foodOf==="function"?foodOf(k):null);
+      ${(()=>{const mode=foodModeOf(), rateMode=mode!=="ledger", aq=mode==="avg"?foodQuarter(k):null;
+        const f=mode==="avg"?(aq?hs.s*aq.h+ms.s*aq.m+m.fh*num(cfg.fhRate!=null?cfg.fhRate:60)/100:null):rateMode?hs.s*foodRateH()+ms.s*foodRateM()+m.fh*num(cfg.fhRate!=null?cfg.fhRate:60)/100:foodYen(k);const fo=rateMode?{src:"台帳"}:(typeof foodOf==="function"?foodOf(k):null);
         const fx=fixedOf(k);
         if(f==null||!allS)return `<td>—</td><td>—</td><td>—</td><td>${fx==null?"—":yen(fx)}</td><td class="rt">—</td>`;
         FT.f+=f;FT.s+=allS;FT.c+=allC;FT.n++;FT.x+=fx||0;
@@ -806,7 +808,7 @@ function renderAnnual(fy,months,M,fhOk,labNote){
   document.getElementById("anStatus").textContent=
     `人件費は給与システムに打刻がある日だけ計算しています（${labMonths.length?labMonths.join("・"):"該当なし"}）${labNote}。率は人件費と売上が両方そろった日だけで計算（全社はFishHack売上を含む）。`+
     (fhOk?"":" FishHackの売上を取得できませんでした。")+
-    ((cfg.foodMode||"rate")==="rate"?" 食材費は売上×原価率（本店 "+(foodRateH()*100)+"%・マルコ "+(foodRateM()*100)+"%・FishHack "+num(cfg.fhRate!=null?cfg.fhRate:55)+"%）。台帳の仕入から計算するには日別の画面で切替。":"")+
+    (foodModeOf()==="avg"?" 食材費は、口座から払った実際の仕入れを四半期ごとに平均した率で計算（FishHackは設定の率）。":foodModeOf()==="rate"?" 食材費は売上×原価率（本店 "+(foodRateH()*100)+"%・マルコ "+(foodRateM()*100)+"%・FishHack "+num(cfg.fhRate!=null?cfg.fhRate:60)+"%）。台帳の仕入から計算するには日別の画面で切替。":"")+
     " 台帳方式の食材費は預金台帳・現金出納帳から「仕入れた月」で集計した全社の仕入（ドリンク込み・FishHackの仕入・本店の小口現金・市場の支払い（別口座・12か月均等割）も含む）を"+(cfg.tax||"税抜")+"に換算（税込÷1.08）。FL比率＝（人件費＋食材費）÷売上、目安60%以内。固定費は預金台帳の水道光熱費・リース・通信・燃料・雑費・手数料等（年払いの保険・税・修繕は12か月に均等割、"+(cfg.tax||"税抜")+"換算は÷1.1）。営業利益＝利益−固定費（消費税・借入返済・社用車の購入代は含まない）。食材費の月ごとの波は、まとめ払い（水戸中央水産・清水商店など）の影響が大きいため、年間・四半期の合計で見るのが確実です。日別の画面で入力した月は入力値を使います。"+" 売上が「—」の月は、その月のPOSの売上CSVを読み込むと入ります。昨対は前年同月の売上と比べています（本店の前年分は売上実績CSVの「前年実績」から保存。全社はマルコ開店前の月は本店＋FishHackで比較）。";
 }
 function closeAnnual(){document.body.classList.remove("annual-mode");try{renderCmp()}catch(e){console.error(e)}}
@@ -920,7 +922,8 @@ function compute(){
     });
   });
   // 役員報酬：設定の月額を本店／マルコの割合で分け、各店の営業日に均等配分（月給者と同じ考え方）【追加 R8.11.07】
-  const ex=num(cfg.execPay);
+  // 管理部門の月給者が人件費に入っている時は、二重になるので役員報酬の設定額は足さない【R8.12.31】
+  const ex=people.some(p=>(cfg.staff[p.name]||{}).kanri&&cfg.staff[p.name].include!==false)?0:num(cfg.execPay);
   if(ex>0){const hp=Math.min(100,Math.max(0,num(cfg.execHonten!=null?cfg.execHonten:73)))/100;
     [["本店",hp],["マルコ",1-hp]].forEach(([s,share])=>{
       const amt=ex*share; if(!(amt>0)||!rows.some(r=>r.store===s))return;   // 開店前などその店の打刻がない期間は計上しない
@@ -962,9 +965,11 @@ async function loadFishHack(){
 }
 // 日別利益用：表示期間にかかる「暦月」まるごとのFishHack売上（月の食材費からFishHack分を差し引くため）
 let fhMonth={};
-async function loadFhMonths(){
-  if(!dates.length)return;
-  const yms=[...new Set(dates.map(d=>d.slice(0,7)))];
+const fhAsked=new Set();
+function needFhMonths(ms){const q=ms.filter(m=>!fhAsked.has(m));if(!q.length)return;q.forEach(m=>fhAsked.add(m));loadFhMonths(q)}
+async function loadFhMonths(list){
+  if(!dates.length&&!list)return;
+  const yms=list||[...new Set(dates.map(d=>d.slice(0,7)))];
   for(const ym of yms){
     const [y,m]=ym.split("/").map(Number), a=`${y}-${String(m).padStart(2,"0")}-01`, last=new Date(y,m,0).getDate(), z=`${y}-${String(m).padStart(2,"0")}-${last}`;
     try{
@@ -1676,7 +1681,8 @@ function publishNippoMetrics(res,shown,inProg){
   const fxH={},fxM={};
   yms.forEach(ym=>{const v=fixedOf(ym);if(v==null)return;const per=v/dim(ym),m=Math.min(mxDay(ym),per);fxH[ym.replace("/","")]=Math.round(per-m);fxM[ym.replace("/","")]=Math.round(m)});
   const curYm=yms[0], RMc=PC.RM&&PC.RM[curYm];
-  const frH=PC.rateMode?foodRateH():(RMc?RMc.rate:foodRateH()), frM=PC.rateMode?foodRateM():(RMc?RMc.rate:foodRateM());
+  const qc=PC.mode==="avg"?PC.qOf(curYm):null;
+  const frH=qc?qc.h:PC.mode!=="ledger"?foodRateH():(RMc?RMc.rate:foodRateH()), frM=qc?qc.m:PC.mode!=="ledger"?foodRateM():(RMc?RMc.rate:foodRateM());
   body["rates/honten"]={foodRate:+frH.toFixed(4),fhRate:+PC.fr.toFixed(4),lph:lph("本店"),fixedDay:fxH,tax:cfg.tax||"税抜"};
   body["rates/marco"]={foodRate:+frM.toFixed(4),lph:lph("マルコ"),fixedDay:fxM,tax:cfg.tax||"税抜"};
   const sig=JSON.stringify(body); if(sig===nippoPubSig)return; nippoPubSig=sig;
@@ -1836,7 +1842,9 @@ function parseCashbookSheet(aoa) {
 // 2025/10〜2026/9 の台帳（預金12か月・マルコ現金出納帳9か月）を同じルールで読み込んだ結果（初期値）
 // 2026/10 の預金台帳（PDF「2026.10預金リスト化」から読み取り）を追加【R8.12.11】
 // 2026/11 の預金台帳（PDF「2026.11預金リスト化」から読み取り）を追加。10/16の小口8万円の誤操作戻しは、引き出した10月から差し引く【R8.12.30】
-const LEDGER_BASE=[{"key":"dep:2026年11月預金","kind":"預金台帳","label":"2026年11月預金","food":{"2026/11":3829622,"2026/10":1935584},"market":{},"fixed":{"2026/11":1532912},"annual":{"2027":40260},"fee":{"2026/11":3260618}},{"key":"dep:2026年10月預金","kind":"預金台帳","label":"2026年10月預金","food":{"2026/10":2824696,"2026/09":1608178},"market":{"2026/10":800000},"fixed":{"2026/10":1390731},"annual":{"2027":606520},"fee":{"2026/10":4040582}},{"key":"dep:2026年9月預金","kind":"預金台帳","label":"2026年9月預金","food":{"2026/09":1561348,"2026/08":2525314},"market":{"2026/09":-550000},"fixed":{"2026/09":1364396},"annual":{},"fee":{"2026/09":3718805}},{"key":"dep:2026年4月預金","kind":"預金台帳","label":"2026年4月預金","food":{"2026/03":2041901,"2026/04":695786,"2026/01":20905,"2026/02":20905},"market":{"2026/04":800000},"fixed":{"2026/04":1434113},"annual":{"2026":82200},"fee":{"2026/04":4690385}},{"key":"dep:2025年10月預金","kind":"預金台帳","label":"2025年10月預金","food":{"2025/10":911064,"2025/09":1791067},"market":{"2025/10":2800000},"fixed":{"2025/10":1361398},"annual":{"2026":740660},"fee":{"2025/10":3636328}},{"key":"dep:2026年2月預金","kind":"預金台帳","label":"2026年2月預金","food":{"2026/01":1596665,"2026/02":683565},"market":{"2026/02":3000000},"fixed":{"2026/02":1508966},"annual":{"2026":110200},"fee":{"2026/02":5492418}},{"key":"dep:2026年5月預金","kind":"預金台帳","label":"2026年5月預金","food":{"2026/05":1647549,"2026/04":1959306},"market":{"2026/05":2800000},"fixed":{"2026/05":1399017},"annual":{"2026":51500},"fee":{"2026/05":4493464}},{"key":"dep:2026年1月預金","kind":"預金台帳","label":"2026年1月預金","food":{"2026/01":766733,"2025/12":3537857},"market":{"2026/01":1000000},"fixed":{"2026/01":1837454},"annual":{},"fee":{"2026/01":5606686}},{"key":"dep:2025年11月預金","kind":"預金台帳","label":"2025年11月預金","food":{"2025/09":3240,"2025/10":1849552,"2025/11":1237807},"market":{"2025/11":1500000},"fixed":{"2025/11":1488979},"annual":{"2026":1056611},"fee":{"2025/11":3416375}},{"key":"dep:2026年8月預金","kind":"預金台帳","label":"2026年8月預金","food":{"2026/07":2764137,"2026/08":837099},"market":{"2026/08":100000},"fixed":{"2026/08":1452201},"annual":{"2026":151217},"fee":{"2026/08":4169189}},{"key":"dep:2026年6月預金","kind":"預金台帳","label":"2026年6月預金","food":{"2026/06":749773,"2026/05":2615341,"2026/04":174215},"market":{"2026/06":500000},"fixed":{"2026/06":1489674},"annual":{"2026":30800},"fee":{"2026/06":3661935}},{"key":"dep:2026年3月預金","kind":"預金台帳","label":"2026年3月預金","food":{"2026/03":593360,"2026/02":1813907},"market":{"2026/03":2000000},"fixed":{"2026/03":1372518},"annual":{},"fee":{"2026/03":5266435}},{"key":"dep:2025年12月預金","kind":"預金台帳","label":"2025年12月預金","food":{"2025/11":2934473,"2025/10":4795,"2025/12":1342294},"market":{"2025/12":2340729},"fixed":{"2025/12":1700914},"annual":{"2026":367968},"fee":{"2025/12":4098265}},{"key":"dep:2026年7月預金","kind":"預金台帳","label":"2026年7月預金","food":{"2026/06":2546203,"2026/07":383105},"market":{"2026/07":1000000},"fixed":{"2026/07":1500981},"annual":{"2026":318140},"fee":{"2026/07":2765226}},{"key":"cash:2026/9","kind":"現金出納帳","label":"2026年9月 現金出納帳","food":{"2026/09":1485},"market":{},"fixed":{"2026/09":220},"annual":{},"fee":{}},{"key":"cash:2026/3","kind":"現金出納帳","label":"2026年3月 現金出納帳","food":{"2026/03":3286},"market":{},"fixed":{"2026/03":2816},"annual":{},"fee":{}},{"key":"cash:2026/8","kind":"現金出納帳","label":"2026年8月 現金出納帳","food":{"2026/07":1479,"2026/08":8291},"market":{},"fixed":{"2026/08":19360},"annual":{},"fee":{}},{"key":"cash:2026/5","kind":"現金出納帳","label":"2026年5月 現金出納帳","food":{"2026/05":3690},"market":{},"fixed":{"2026/05":7077},"annual":{},"fee":{}},{"key":"cash:2026/2","kind":"現金出納帳","label":"2026年2月 現金出納帳","food":{"2026/02":3955},"market":{},"fixed":{},"annual":{},"fee":{}},{"key":"cash:2026/6","kind":"現金出納帳","label":"2026年6月 現金出納帳","food":{"2026/05":1828,"2026/06":4484},"market":{},"fixed":{"2026/06":110},"annual":{},"fee":{}},{"key":"cash:2026/1","kind":"現金出納帳","label":"2026年1月 現金出納帳","food":{"2026/01":10658,"2025/12":17043},"market":{},"fixed":{"2026/01":880},"annual":{},"fee":{}},{"key":"cash:2026/4","kind":"現金出納帳","label":"2026年4月 現金出納帳","food":{"2026/04":8931,"2026/03":1114},"market":{},"fixed":{"2026/04":3862},"annual":{},"fee":{}},{"key":"cash:2026/7","kind":"現金出納帳","label":"2026年7月 現金出納帳","food":{"2026/06":1006,"2026/07":11049},"market":{},"fixed":{"2026/07":550},"annual":{},"fee":{}}];
+// 2026/12 は預金台帳がまだないため、口座の明細（CSV）から作った仮の分【R8.12.31】。12月の預金台帳を取り込むと、同じ key なので置き換わる
+//   総合振込 2,665,290 のうち食材以外は11月の内訳（426,813）と同じと見た。用途のわからないカード払い（79,000・3,240・87,004・79,056）は入れていない
+const LEDGER_BASE=[{"key":"dep:2026年12月預金","kind":"預金台帳","label":"2026年12月預金（口座の明細から・仮）","est":true,"food":{"2026/11":2300845,"2026/12":2318867},"market":{},"fixed":{"2026/12":1567024},"annual":{"2027":515388},"fee":{"2026/12":4455231}},{"key":"dep:2026年11月預金","kind":"預金台帳","label":"2026年11月預金","food":{"2026/11":3829622,"2026/10":1935584},"market":{},"fixed":{"2026/11":1532912},"annual":{"2027":40260},"fee":{"2026/11":3260618}},{"key":"dep:2026年10月預金","kind":"預金台帳","label":"2026年10月預金","food":{"2026/10":2824696,"2026/09":1608178},"market":{"2026/10":800000},"fixed":{"2026/10":1390731},"annual":{"2027":606520},"fee":{"2026/10":4040582}},{"key":"dep:2026年9月預金","kind":"預金台帳","label":"2026年9月預金","food":{"2026/09":1561348,"2026/08":2525314},"market":{"2026/09":-550000},"fixed":{"2026/09":1364396},"annual":{},"fee":{"2026/09":3718805}},{"key":"dep:2026年4月預金","kind":"預金台帳","label":"2026年4月預金","food":{"2026/03":2041901,"2026/04":695786,"2026/01":20905,"2026/02":20905},"market":{"2026/04":800000},"fixed":{"2026/04":1434113},"annual":{"2026":82200},"fee":{"2026/04":4690385}},{"key":"dep:2025年10月預金","kind":"預金台帳","label":"2025年10月預金","food":{"2025/10":911064,"2025/09":1791067},"market":{"2025/10":2800000},"fixed":{"2025/10":1361398},"annual":{"2026":740660},"fee":{"2025/10":3636328}},{"key":"dep:2026年2月預金","kind":"預金台帳","label":"2026年2月預金","food":{"2026/01":1596665,"2026/02":683565},"market":{"2026/02":3000000},"fixed":{"2026/02":1508966},"annual":{"2026":110200},"fee":{"2026/02":5492418}},{"key":"dep:2026年5月預金","kind":"預金台帳","label":"2026年5月預金","food":{"2026/05":1647549,"2026/04":1959306},"market":{"2026/05":2800000},"fixed":{"2026/05":1399017},"annual":{"2026":51500},"fee":{"2026/05":4493464}},{"key":"dep:2026年1月預金","kind":"預金台帳","label":"2026年1月預金","food":{"2026/01":766733,"2025/12":3537857},"market":{"2026/01":1000000},"fixed":{"2026/01":1837454},"annual":{},"fee":{"2026/01":5606686}},{"key":"dep:2025年11月預金","kind":"預金台帳","label":"2025年11月預金","food":{"2025/09":3240,"2025/10":1849552,"2025/11":1237807},"market":{"2025/11":1500000},"fixed":{"2025/11":1488979},"annual":{"2026":1056611},"fee":{"2025/11":3416375}},{"key":"dep:2026年8月預金","kind":"預金台帳","label":"2026年8月預金","food":{"2026/07":2764137,"2026/08":837099},"market":{"2026/08":100000},"fixed":{"2026/08":1452201},"annual":{"2026":151217},"fee":{"2026/08":4169189}},{"key":"dep:2026年6月預金","kind":"預金台帳","label":"2026年6月預金","food":{"2026/06":749773,"2026/05":2615341,"2026/04":174215},"market":{"2026/06":500000},"fixed":{"2026/06":1489674},"annual":{"2026":30800},"fee":{"2026/06":3661935}},{"key":"dep:2026年3月預金","kind":"預金台帳","label":"2026年3月預金","food":{"2026/03":593360,"2026/02":1813907},"market":{"2026/03":2000000},"fixed":{"2026/03":1372518},"annual":{},"fee":{"2026/03":5266435}},{"key":"dep:2025年12月預金","kind":"預金台帳","label":"2025年12月預金","food":{"2025/11":2934473,"2025/10":4795,"2025/12":1342294},"market":{"2025/12":2340729},"fixed":{"2025/12":1700914},"annual":{"2026":367968},"fee":{"2025/12":4098265}},{"key":"dep:2026年7月預金","kind":"預金台帳","label":"2026年7月預金","food":{"2026/06":2546203,"2026/07":383105},"market":{"2026/07":1000000},"fixed":{"2026/07":1500981},"annual":{"2026":318140},"fee":{"2026/07":2765226}},{"key":"cash:2026/9","kind":"現金出納帳","label":"2026年9月 現金出納帳","food":{"2026/09":1485},"market":{},"fixed":{"2026/09":220},"annual":{},"fee":{}},{"key":"cash:2026/3","kind":"現金出納帳","label":"2026年3月 現金出納帳","food":{"2026/03":3286},"market":{},"fixed":{"2026/03":2816},"annual":{},"fee":{}},{"key":"cash:2026/8","kind":"現金出納帳","label":"2026年8月 現金出納帳","food":{"2026/07":1479,"2026/08":8291},"market":{},"fixed":{"2026/08":19360},"annual":{},"fee":{}},{"key":"cash:2026/5","kind":"現金出納帳","label":"2026年5月 現金出納帳","food":{"2026/05":3690},"market":{},"fixed":{"2026/05":7077},"annual":{},"fee":{}},{"key":"cash:2026/2","kind":"現金出納帳","label":"2026年2月 現金出納帳","food":{"2026/02":3955},"market":{},"fixed":{},"annual":{},"fee":{}},{"key":"cash:2026/6","kind":"現金出納帳","label":"2026年6月 現金出納帳","food":{"2026/05":1828,"2026/06":4484},"market":{},"fixed":{"2026/06":110},"annual":{},"fee":{}},{"key":"cash:2026/1","kind":"現金出納帳","label":"2026年1月 現金出納帳","food":{"2026/01":10658,"2025/12":17043},"market":{},"fixed":{"2026/01":880},"annual":{},"fee":{}},{"key":"cash:2026/4","kind":"現金出納帳","label":"2026年4月 現金出納帳","food":{"2026/04":8931,"2026/03":1114},"market":{},"fixed":{"2026/04":3862},"annual":{},"fee":{}},{"key":"cash:2026/7","kind":"現金出納帳","label":"2026年7月 現金出納帳","food":{"2026/06":1006,"2026/07":11049},"market":{},"fixed":{"2026/07":550},"annual":{},"fee":{}}];
 function ledgerAll(){const m={};LEDGER_BASE.forEach(r=>m[r.key]=r);Object.entries(cfg.ledgers||{}).forEach(([k,r])=>{m[k]=r});
   Object.keys(cfg.ledgerOff||{}).forEach(k=>delete m[k]);return Object.values(m)}
 function ledgerDepMonths(L){return new Set(L.filter(r=>r.kind==="預金台帳").map(r=>{const m=r.label.match(/(\d{4})年(\d{1,2})月/);return m?m[1]+"/"+m[2].padStart(2,"0"):null}).filter(Boolean))}
@@ -1849,6 +1857,9 @@ function marcoFixedOf(ym){return MARCO_FIXED_ACTUAL[ym]!=null?MARCO_FIXED_ACTUAL
 // マルコの口座から問屋へ振り込んだ仕入の実額（税込・仕入れた月）。筑波銀行の振込明細から。ある月は設定の月額（概算）の代わりに使う【R8.12.31】
 //   2026/9＝10/15振込、2026/10＝11/16振込、2026/11＝次の振込 609,479 から東日本クリーンエイド 10,780（仕入でない）を除いた額
 const MARCO_FOOD_ACTUAL={"2026/09":421518,"2026/10":535975,"2026/11":598699};
+// 実額がまだない新しい月は、直近2か月の実額の平均で見込む。実額より前の月は設定の月額（概算）
+function marcoFoodOf(ym,mf){const k=Object.keys(MARCO_FOOD_ACTUAL).sort();if(MARCO_FOOD_ACTUAL[ym]!=null)return MARCO_FOOD_ACTUAL[ym];
+  if(ym<k[k.length-1])return mf;const t=k.slice(-2);return t.reduce((a,x)=>a+MARCO_FOOD_ACTUAL[x],0)/t.length}
 function ledgerCalc(){
   if(ledgerCalc._c&&ledgerCalc._v===JSON.stringify([cfg.ledgers&&Object.keys(cfg.ledgers),cfg.ledgerOff,cfg.marcoFood,cfg.marcoFixed,cfg.cardFee]))return ledgerCalc._c;
   const L=ledgerAll(), dep=ledgerDepMonths(L), sum=(f,ym)=>L.reduce((a,r)=>a+((r[f]||{})[ym]||0),0);
@@ -1859,7 +1870,7 @@ function ledgerCalc(){
     const mk=ms.reduce((a,m)=>a+sum("market",m),0)/(ms.length||1);
     const an=L.reduce((a,r)=>a+((r.annual||{})[String(fy)]||0),0)/12;
     const marco=ym>=MARCO_FROM;
-    const fv=sum("food",ym)+mk+(marco?(MARCO_FOOD_ACTUAL[ym]!=null?MARCO_FOOD_ACTUAL[ym]:mf):0);
+    const fv=sum("food",ym)+mk+(marco?marcoFoodOf(ym,mf):0);
     if(dep.has(ledgerNextYm(ym)))food[ym]=fv; else foodPart[ym]=fv;   // 翌月の台帳（N月問屋支払）まで揃って確定
     fixed[ym]=sum("fixed",ym)+an+sum("fee",ym)*fr/(1-fr)*1.1+(marco?marcoFixedOf(ym):0);
   });
@@ -1905,11 +1916,35 @@ function renderLedgerList(){
 }
 function foodRateH(){return num(cfg.frHonten!=null?cfg.frHonten:35)/100}
 function foodRateM(){return num(cfg.frMarco!=null?cfg.frMarco:30)/100}
+// ===== 食材費「実際の仕入れ（四半期の平均）」【追加 R8.12.31】 =====
+//   仕入は支払った日で台帳に載るため、月ごとの率は大きく上下する。四半期（10-12・1-3・4-6・7-9月）の仕入の合計が、
+//   「本店の売上×本店の率＋マルコの売上×マルコの率＋FishHackの売上×FishHackの率」に合うように、本店とマルコの率を同じ倍率 k で直す（FishHackの率は設定のまま）
+//   最後の月の「翌月払いの問屋支払」がまだない時は、前の月の額で見込む（仮）
+function quarterMonths(ym){const y=+ym.slice(0,4),q=Math.floor((+ym.slice(5,7)-1)/3)*3;return [1,2,3].map(i=>y+"/"+String(q+i).padStart(2,"0"))}
+function prevYm(ym){const d=new Date(+ym.slice(0,4),+ym.slice(5,7)-2,1);return d.getFullYear()+"/"+String(d.getMonth()+1).padStart(2,"0")}
+function foodQuarter(ym,depth){
+  const C=ledgerCalc(), net=(cfg.tax||"税抜")==="税抜"; let P=0,sH=0,sM=0,sF=0,prov=false; const used=[],need=[];
+  quarterMonths(ym).forEach(m=>{
+    let v=num((cfg.food||{})[m])||C.food[m];
+    if(!v&&C.foodPart[m]){const pm=prevYm(m), own=C.L.find(r=>r.kind==="預金台帳"&&(r.label||"").includes(m.slice(0,4)+"年"+(+m.slice(5))+"月"));
+      v=C.foodPart[m]+((own&&own.food&&own.food[pm])||0);prov=true}
+    if(!v){prov=true;return}
+    let h=0,k=0;Object.keys(cfg.sales||{}).forEach(d=>{if(d.startsWith(m+"/")){h+=salesOf(d,"本店")||0;k+=salesOf(d,"マルコ")||0}});
+    if(h+k<=0)return;
+    if(!fhMonth[m])need.push(m); const f=fhMonth[m]||{net:0,gross:0};
+    P+=net?v/1.08:v;sH+=h;sM+=k;sF+=net?f.net:f.gross;used.push(m)});
+  if(C.L.some(r=>r.est&&used.some(m=>(r.food||{})[m])))prov=true;
+  if(need.length)needFhMonths(need);
+  const base=sH*foodRateH()+sM*foodRateM(), cF=sF*num(cfg.fhRate!=null?cfg.fhRate:60)/100;
+  if(!used.length||base<=0||P-cF<=0){const n=depth||0;if(n>=4)return null;const q=foodQuarter(prevYm(quarterMonths(ym)[0]),n+1);return q?{...q,prov:true}:null}
+  const k=(P-cF)/base; return {k,h:foodRateH()*k,m:foodRateM()*k,P,sH,sM,sF,cF,used,prov};
+}
+function foodModeOf(){return cfg.foodMode||"avg"}
 function foodRateOf(ym){
   const fo=foodOf(ym); if(!fo)return null; const P=fo.P;
   const net=(cfg.tax||"税抜")==="税抜";
   const pIn=net?P/1.08:P;                       // 仕入は大半が軽減税率8%のため税抜換算は÷1.08
-  const fr=num(cfg.fhRate!=null?cfg.fhRate:55)/100;
+  const fr=num(cfg.fhRate!=null?cfg.fhRate:60)/100;
   const fm=fhMonth[ym], fhS=fm?(net?fm.net:fm.gross):0, fhCost=fhS*fr;
   let R=0,n=0;Object.keys(cfg.sales||{}).forEach(d=>{if(d.startsWith(ym+"/")){const b=salesOf(d,"本店"),m=salesOf(d,"マルコ");if(b!=null||m!=null){R+=(b||0)+(m||0);n++}}});
   if(R<=0)return null;
@@ -1918,7 +1953,7 @@ function foodRateOf(ym){
 function renderProfit(res,shown,todayOpen){
   const el=document.getElementById("profitTable");
   cfg.food=cfg.food||{};
-  const fr=num(cfg.fhRate!=null?cfg.fhRate:55)/100;
+  const fr=num(cfg.fhRate!=null?cfg.fhRate:60)/100;
   const yms=[...new Set(dates.map(d=>d.slice(0,7)))];
   // 入力欄（表示期間にかかる暦月ぶん）
   const box=document.getElementById("foodInputs");
@@ -1926,7 +1961,7 @@ function renderProfit(res,shown,todayOpen){
     box.innerHTML=yms.map(ym=>`<label class="note">${+ym.slice(5)}月 ¥<input data-ym="${ym}" type="number" min="0" step="1" style="width:110px" value="${cfg.food[ym]||""}" placeholder="${foodLedgerVal(ym)?"台帳 "+Math.round(foodLedgerVal(ym)):"未確定"}"></label>`).join("");
     box.querySelectorAll("input").forEach(inp=>inp.onchange=()=>{const v=num(inp.value);if(v)cfg.food[inp.dataset.ym]=v;else delete cfg.food[inp.dataset.ym];saveCfg();renderDaily()});
   }
-  const fhr=document.getElementById("fhRate"); if(fhr&&document.activeElement!==fhr)fhr.value=cfg.fhRate!=null?cfg.fhRate:55;
+  const fhr=document.getElementById("fhRate"); if(fhr&&document.activeElement!==fhr)fhr.value=cfg.fhRate!=null?cfg.fhRate:60;
   // 月ごとの率（未入力の月は直近の入力済みの月で仮置き）
   const known=[...new Set(Object.keys(cfg.food).filter(k=>num(cfg.food[k])).concat(Object.keys(ledgerCalc().food)))].sort();
   const rateFor=ym=>{const r=foodRateOf(ym);if(r)return {...r,prov:false};
@@ -1947,12 +1982,13 @@ function renderProfit(res,shown,todayOpen){
   // 日別の表・上部の要約・年間まとめで使う食材費の計算
   //   売上×原価率（既定）：本店の売上×本店の率＋マルコの売上×マルコの率＋FishHackの売上×FishHackの率
   //   台帳の仕入から：月の仕入合計を売上に比例して日に割り振る（従来の方式）
-  const rateMode=(cfg.foodMode||"rate")==="rate", rH=foodRateH(), rM=foodRateM();
-  const foodDay=(sb,sm,sf,ym)=>{if(rateMode)return sb*rH+sm*rM+sf*fr;const R=RM[ym]||foodRateOf(ym);return R?(sb+sm)*R.rate+sf*fr:null};
-  const provFood=ym=>rateMode?false:!!(RM[ym]&&RM[ym].prov);
-  const foodSplit=(sb,sm,sf,ym)=>{if(rateMode)return {h:sb*rH,m:sm*rM,f:sf*fr};const R=RM[ym]||foodRateOf(ym);return R?{h:sb*R.rate,m:sm*R.rate,f:sf*fr}:null};
-  window.PCTX={RM,fr,fxDay,foodDay,foodSplit,provFood,rateMode};
-  const wrapI=document.getElementById("foodInputsWrap");if(wrapI)wrapI.style.display=rateMode?"none":"inline";
+  const mode=foodModeOf(), rateMode=mode==="rate", rH=foodRateH(), rM=foodRateM();
+  const Q={}, qOf=ym=>ym in Q?Q[ym]:(Q[ym]=foodQuarter(ym));
+  const foodDay=(sb,sm,sf,ym)=>{if(mode==="avg"){const q=qOf(ym);return q?sb*q.h+sm*q.m+sf*fr:null}if(rateMode)return sb*rH+sm*rM+sf*fr;const R=RM[ym]||foodRateOf(ym);return R?(sb+sm)*R.rate+sf*fr:null};
+  const provFood=ym=>mode==="avg"?!!(qOf(ym)&&qOf(ym).prov):rateMode?false:!!(RM[ym]&&RM[ym].prov);
+  const foodSplit=(sb,sm,sf,ym)=>{if(mode==="avg"){const q=qOf(ym);return q?{h:sb*q.h,m:sm*q.m,f:sf*fr}:null}if(rateMode)return {h:sb*rH,m:sm*rM,f:sf*fr};const R=RM[ym]||foodRateOf(ym);return R?{h:sb*R.rate,m:sm*R.rate,f:sf*fr}:null};
+  window.PCTX={RM,fr,fxDay,foodDay,foodSplit,provFood,rateMode,mode,qOf};
+  const wrapI=document.getElementById("foodInputsWrap");if(wrapI)wrapI.style.display=mode==="ledger"?"inline":"none";
   let h=`<thead><tr><th class="l">日付</th><th>売上（全社）</th><th>人件費</th><th>食材費</th><th>利益<div class="note">固定費前</div></th><th>利益率</th><th>固定費<div class="note">日割</div></th><th class="rt">営業利益</th></tr></thead><tbody>`;
   rowsP.forEach(x=>{const dw=DOW[new Date(x.d).getDay()],hol=HOLIDAYS[x.d];
     h+=`<tr${x.closed?' class="closed"':""}><td class="l">${x.d.slice(5)} <span class="dow-${hol?"日":dw}">${dw}</span>${x.prov?'<span class="chip w" title="この月の食材費が未入力のため、入力済みの月の率で仮計算">仮</span>':""}</td>
@@ -1964,7 +2000,8 @@ function renderProfit(res,shown,todayOpen){
     h+=`<tr class="tot"><td class="l">計（${ok.length}日）</td><td class="sl">${yen(S)}</td><td>${yen(L)}</td><td>${yen(F)}</td><td>${pv(P)}</td><td>${pc(P,S)}</td><td>${yen(X)}</td><td class="rt">${pv(P-X)}</td></tr>`;
     h+=grp("平日 1日平均",ok.filter(x=>dayKind(x.d)==="平"&&!x.closed))+grp("土日祝 1日平均",ok.filter(x=>dayKind(x.d)!=="平"&&!x.closed));}
   if(el)el.innerHTML=h+"</tbody>";
-  const notes=rateMode?yms.map(ym=>{
+  const notes=mode==="avg"?[...new Map(yms.map(ym=>[quarterMonths(ym)[0],ym])).values()].map(ym=>{const q=qOf(ym);if(!q)return `${+ym.slice(5)}月：仕入の台帳がまだありません`;
+      return `${q.used.map(m=>+m.slice(5)+"月").join("・")}の実際の仕入 ${yen(q.P)}（${cfg.tax||"税抜"}・口座から払った額）→ <b>食材費率 本店 ${(q.h*100).toFixed(1)}%・マルコ ${(q.m*100).toFixed(1)}%・FishHack ${Math.round(fr*100)}%</b>（全社 ${(q.P/(q.sH+q.sM+q.sF)*100).toFixed(1)}%。決めた原価率の ${q.k.toFixed(2)}倍）${q.prov?' <span class="chip w">仮</span>':""}`}):rateMode?yms.map(ym=>{
       // 台帳の仕入との突き合わせ（参考）：その月の売上×原価率 と 台帳の仕入（税抜換算）を比べる
       const mm=+ym.slice(5)+"月", net=(cfg.tax||"税抜")==="税抜";let sH=0,sM=0;
       Object.keys(cfg.sales||{}).forEach(d=>{if(d.startsWith(ym+"/")){sH+=salesOf(d,"本店")||0;sM+=salesOf(d,"マルコ")||0}});
@@ -2169,11 +2206,13 @@ document.getElementById("ledgerFile").onchange=e=>{const fs=[...e.target.files];
 [["execPay",0],["execHonten",73],["bonusYear",0]].forEach(([id,def])=>{const el=document.getElementById(id);el.value=cfg[id]!=null?cfg[id]:def;
   el.onchange=()=>{cfg[id]=el.value===""?def:num(el.value);saveCfg();renderDaily()}});
 document.getElementById("ledgerBox").addEventListener("toggle",renderLedgerList);
-// FishHack原価率は55%に統一（R8.10.24）。以前の既定値・保存値は一度だけ55%に置き換える
-if(cfg.fhRateVer!==2){cfg.fhRate=55;cfg.fhRateVer=2;saveCfg()}
-(()=>{const fmEl=document.getElementById("foodMode");fmEl.value=cfg.foodMode||"rate";fmEl.onchange=()=>{cfg.foodMode=fmEl.value;saveCfg();renderDaily()};
+// FishHack原価率は60%に統一（R8.12.30 社長指定。以前は55%）。保存値は一度だけ60%に置き換える
+if(cfg.fhRateVer!==3){cfg.fhRate=60;cfg.fhRateVer=3;saveCfg()}
+// 食材費の計算は一度だけ「実際の仕入れ（四半期の平均）」に切り替える。そのあとは画面で選んだ方を使う【R8.12.31】
+if(cfg.foodModeVer!==1){cfg.foodMode="avg";cfg.foodModeVer=1;saveCfg()}
+(()=>{const fmEl=document.getElementById("foodMode");fmEl.value=foodModeOf();fmEl.onchange=()=>{cfg.foodMode=fmEl.value;saveCfg();renderDaily()};
   [["frHonten",35],["frMarco",30]].forEach(([id,def])=>{const el=document.getElementById(id);el.value=cfg[id]!=null?cfg[id]:def;el.oninput=()=>{cfg[id]=el.value===""?def:num(el.value);saveCfg();renderDaily()}})})();
-document.getElementById("fhRate").oninput=e=>{cfg.fhRate=e.target.value===""?55:num(e.target.value);saveCfg();renderDaily()};
+document.getElementById("fhRate").oninput=e=>{cfg.fhRate=e.target.value===""?60:num(e.target.value);saveCfg();renderDaily()};
 document.getElementById("prodTarget").oninput=e=>{cfg.prodTarget=num(e.target.value)||4000;saveCfg();renderDaily()};
 document.getElementById("tax").value=cfg.tax||"税抜";
 document.getElementById("tax").onchange=e=>{cfg.tax=e.target.value;saveCfg();
