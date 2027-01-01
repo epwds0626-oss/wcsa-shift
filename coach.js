@@ -725,7 +725,7 @@ fitPan();
   // ホーム・シフト・チャレンジでは全身。ほかのタブでは丸いボタンだけ。メニューを開いている間は隠す。
   function place() {
     var m = curMode(), am = document.getElementById('all-menu'), menuOpen = am && am.classList.contains('open');
-    var big = !menuOpen && !minimized && /^(home|shift|challenge)$/.test(m);
+    var big = !menuOpen && !minimized && /^(home|shift|challenge)$/.test(m) && !(m === 'challenge' && window.innerWidth <= 700);   // スマホのチャレンジでは達成率の数字に重なるので、丸いボタンにする【R9.1.1】
     box.classList.toggle('on', big);
     mini.classList.toggle('on', !menuOpen && !big);
     if (menuOpen) closePan();

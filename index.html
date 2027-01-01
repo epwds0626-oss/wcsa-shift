@@ -82,6 +82,19 @@ nav{display:flex;gap:2px}
 .modal-hd .close-btn{position:absolute;top:12px;right:12px;font-size:26px;line-height:1;padding:6px 10px;color:var(--text)}
 .modal-hd .close-btn:hover{background:var(--bg)}
 .close-btn:hover{color:var(--accent3)}
+/* 【R9.1.1】元に戻す・空きポジションの知らせ・自分のシフト一覧 */
+#dayUndoBar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9998;display:none;align-items:center;gap:14px;width:max-content;max-width:calc(100vw - 24px);padding:10px 10px 10px 18px;border-radius:14px;background:#1d2233;color:#fff;font-size:15px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#dayUndoBar.on{display:flex}
+#dayUndoBar button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#f2c879;color:#1d2233;font:inherit;cursor:pointer}
+.gap-box{margin:10px 0 0;padding:10px 14px;border-radius:10px;background:#fff4e0;border:1px solid #d98a1f;color:#5a3400;font-size:14px;line-height:1.7}
+.gap-box i{display:inline-block;min-width:72px;font-style:normal;font-weight:700}
+.my-list{margin:0 0 16px;padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:#fff;color:#111122}
+.my-list h3{margin:0 0 6px;font-size:18px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.my-list h3 span{font-size:14px;font-weight:700}
+.my-row{display:grid;grid-template-columns:76px 130px 1fr;gap:10px;align-items:center;width:100%;min-height:46px;padding:6px 8px;border:0;border-top:1px solid #e4e4ec;background:none;color:inherit;font:inherit;font-size:16px;text-align:left;cursor:pointer}
+.my-row.now{background:#fff4d6;border-radius:8px}.my-row.past{color:#6b6b7b}
+.my-d{font-weight:700}.my-d small{font-size:13px}.my-d.sun{color:#c0001a}.my-d.sat{color:#1a62a8}
+.my-p{font-size:14px;line-height:1.5}.my-p small{font-size:12px}
 /* 【R9.1.1】シフトの日別画面（管理者・スタッフ）：日付とボタンの行は、スクロールしても上に固定する */
 .modal-bg.day-modal{padding-top:0}
 .modal-bg.day-modal .modal{padding-top:0;margin-top:20px}
@@ -752,6 +765,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
     </div>
   </div>
   <div class="cal-legend"><span class="k-b">朝</span>営業前<span class="k-l">昼</span>ランチ<span class="k-d">夜</span>ディナー<span class="k-f">客</span>来客予測（2週間先まで）<i>数字は人数。日付を押すと、だれが入るか見られます。</i></div>
+  <div id="myShiftList"></div>
   <div class="cal-grid" id="calGrid">
     <div class="cal-head sun">日</div><div class="cal-head">月</div><div class="cal-head">火</div>
     <div class="cal-head">水</div><div class="cal-head">木</div><div class="cal-head">金</div>
@@ -1287,6 +1301,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
 </div>
 
 <!-- ADMIN SHIFT MODAL -->
+<div id="dayUndoBar" role="status"><span></span><button type="button" onclick="dayUndoDo()">↩ 元に戻す</button></div>
 <div class="modal-bg day-modal" id="adminModal">
   <div class="modal">
     <div class="modal-hd">
@@ -1318,6 +1333,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
     <div class="sec-label">📋 現在のシフト</div>
     <div id="adminMarcoAdj"></div>
     <div id="adminWishAdj"></div>
+    <div id="adminGap"></div>
     <!-- 【R9.1.1】営業前・ランチ・ディナーの切り替えは、シフト表のすぐ上に置く -->
     <div class="sess-tabs" style="margin:12px 0 10px" id="adminSessTabs"></div>
     <div id="adminShiftWrap"></div>
@@ -2752,6 +2768,14 @@ window.MtoggleSidebar=function(){
   if(!sb)return;
   sb.classList.toggle('mclosed');
 };
+
+// 【R9.1.1】スマホでは、メニューやフォルダを選んだら左のメニューを閉じて、中身を画面いっぱいに見せる（☰でまた開く）
+document.getElementById('msb').addEventListener('click',function(e){
+  if(window.innerWidth>600)return;
+  var it=e.target.closest('.mni,.mfd');
+  if(!it||/^[×✕＋]$/.test((e.target.textContent||'').trim()))return;
+  this.classList.add('mclosed');
+});
 
 window.initMusubu=function(){
   MinitUserSelect();
@@ -6218,6 +6242,7 @@ function renderCal() {
     sf.innerHTML = '<option value="">全員を表示</option>';
     S.staff.forEach(function(s){ var o=document.createElement('option'); o.value=s; o.textContent=s; if(s===curVal)o.selected=true; sf.appendChild(o); });
   }
+  renderMyShiftList();
   acalLoad(true); wxLoad(yr, mo); rsvLoad();
   var grid = document.getElementById('calGrid');
   var days = grid.querySelectorAll('.cal-day');
@@ -6291,6 +6316,34 @@ function renderCal() {
   }
 }
 
+// ===== 名前を選ぶと、その人の1か月分を縦に並べる【R9.1.1】 =====
+function renderMyShiftList() {
+  var box = document.getElementById('myShiftList'), sel = document.getElementById('staffFilter'); if (!box) return;
+  var name = sel ? sel.value : ''; if (!name) { box.innerHTML = ''; return; }
+  var y = S.curDate.getFullYear(), m = S.curDate.getMonth(), end = new Date(y, m + 1, 0).getDate(), today = dKey(new Date());
+  var DOW = ['日','月','火','水','木','金','土'], SL = { before: '営業前', lunch: 'ランチ', dinner: 'ディナー' }, rows = '', n = 0;
+  for (var d = 1; d <= end; d++) {
+    var dt = new Date(y, m, d), key = dKey(dt), st = dayStatusOf(key), sh = S.shifts[key]; if (!sh || st === 'closed') continue;
+    var times = [], pos = [];
+    ['before', 'lunch', 'dinner'].forEach(function (k) {
+      if (k === 'dinner' && st === 'lunch') return;
+      (sh[k] || []).forEach(function (p) {
+        if (p.name !== name) return;
+        var t = p.start + '〜' + p.end; if (times.indexOf(t) < 0) times.push(t);
+        var last = pos[pos.length - 1], q = p.pos || '未設定';
+        if (last && last.q === q) last.s.push(SL[k]); else pos.push({ q: q, s: [SL[k]] });
+      });
+    });
+    if (!times.length) continue;
+    n++;
+    var w = dt.getDay();
+    rows += '<button type="button" class="my-row' + (key === today ? ' now' : key < today ? ' past' : '') + '" onclick="openShiftModal(new Date(' + y + ',' + m + ',' + d + '))">'
+      + '<span class="my-d' + (w === 0 ? ' sun' : w === 6 ? ' sat' : '') + '">' + d + '<small>（' + DOW[w] + '）</small></span>'
+      + '<b>' + escHtml(times.join('、')) + '</b><span class="my-p">' + pos.map(function (x) { return escHtml(x.q) + (pos.length > 1 ? '<small>（' + x.s.join('・') + '）</small>' : ''); }).join(' → ') + '</span></button>';
+  }
+  box.innerHTML = '<section class="my-list"><h3>' + escHtml(name) + 'さんの' + (m + 1) + '月<span>' + SHOPS[currentShop].name + 'で' + n + '日</span></h3>' + (rows || '<p>この月のシフトは、まだ入っていません。</p>') + '</section>';
+}
+
 // ===== SHIFT MODAL =====
 function applyFixed(key) {
   // 表示専用: closeModal時にsaveS()を呼ばないため、ここでの書き込みは安全
@@ -6334,6 +6387,7 @@ function openShiftModal(date) {
 }
 
 function closeModal(id) {
+  if (id === 'adminModal') dayUndoHide();
   document.getElementById(id).classList.remove('open');
   renderCal();
   if (document.getElementById('adminCalGrid')) renderAdminCal();
@@ -7083,6 +7137,7 @@ function renderAdminCal() {
 }
 
 function openAdminModal(date, sess) {
+  dayUndoHide();
   S.adminSelDate = date;
   S.adminSess = sess || 'before';
   var key = dKey(date);
@@ -7158,6 +7213,7 @@ function renderAdminModal() {
   var sess = S.adminSess;
   var tabsEl = document.getElementById('adminSessTabs');
   tabsEl.innerHTML = '';
+  renderUsualGaps(dKey(S.adminSelDate));
   var tabs = [{k:'before',l:'営業前',c:'ab'},{k:'lunch',l:'ランチ',c:'al'},{k:'dinner',l:'ディナー',c:'ad'}];
   // 【R8.11.15】ランチのみの日はディナーのタブを出さない（すでにディナーに人が入っている日だけ、消せるように残す）
   // 【R8.12.7】マルコはランチのみの日のディナー枠を消す（入っていた人も外す）。必要な日は「＋ ディナー」で足す
@@ -7245,11 +7301,13 @@ function copyFromPrevDay() {
   var prevKey = dKey(prev);
   var curKey = dKey(cur);
   if (!S.shifts[prevKey]) { alert('前日のシフトがありません'); return; }
-  if (!confirm('前日（' + (prev.getMonth()+1) + '/' + prev.getDate() + '）のシフトをコピーしますか？')) return;
+  if (!confirm('前日（' + (prev.getMonth()+1) + '/' + prev.getDate() + '）のシフトをコピーしますか？\nこの日のいまのシフトは置き換わります。')) return;
+  var before = dayUndoSnap(curKey);
   S.shifts[curKey] = JSON.parse(JSON.stringify(S.shifts[prevKey]));
   if (!S.editedDays) S.editedDays = [];
   if (S.editedDays.indexOf(curKey) < 0) S.editedDays.push(curKey);
   renderAdminModal(); saveS();
+  dayUndoShow(before, 'シフトをコピーしました');
 }
 // 【R8.12.7】先週の同じ曜日（7日前）のシフトをコピー
 function copyFromLastWeek() {
@@ -7261,10 +7319,12 @@ function copyFromLastWeek() {
   var ps = S.shifts[prevKey];
   if (!ps || !((ps.before||[]).length + (ps.lunch||[]).length + (ps.dinner||[]).length)) { alert('先週の同じ曜日（' + (prev.getMonth()+1) + '/' + prev.getDate() + '・' + DOW[prev.getDay()] + '）のシフトがありません'); return; }
   if (!confirm('先週の同じ曜日（' + (prev.getMonth()+1) + '/' + prev.getDate() + '・' + DOW[prev.getDay()] + '）のシフトをコピーしますか？\nこの日のいまのシフトは置き換わります。')) return;
+  var before = dayUndoSnap(curKey);
   S.shifts[curKey] = JSON.parse(JSON.stringify(ps));
   if (!S.editedDays) S.editedDays = [];
   if (S.editedDays.indexOf(curKey) < 0) S.editedDays.push(curKey);
   renderAdminModal(); saveS();
+  dayUndoShow(before, 'シフトをコピーしました');
 }
 // 【R8.11.15】日の営業区分。未設定の日は、マルコ＝ランチのみ（ランチ営業の店）、本店＝通常営業
 function dayStatusOf(key) {
@@ -7317,14 +7377,74 @@ function updAdminShiftEl(el) {
   saveS();
   renderAdminModal();
 }
+// ===== 削除・コピーを元に戻す【R9.1.1】 =====
+// 直前の1回分だけ覚える。そのあとに別の変更があった日は、新しい変更を消さないよう元に戻さない。
+var _dayUndo = null, _dayUndoTimer = null;
+function daySig(key) {   // 保存の前後で並びや空の枠が変わっても同じと分かる形にする
+  var sh = S.shifts[key] || {};
+  return ['before', 'lunch', 'dinner'].map(function (k) { return (sh[k] || []).map(function (p) { return [p.name, p.start, p.end, p.pos || ''].join('|'); }).join(','); }).join('/');
+}
+function dayUndoSnap(key) {
+  return { shop: currentShop, key: key, prev: JSON.parse(JSON.stringify(S.shifts[key] || {before:[],lunch:[],dinner:[]})), wasEdited: (S.editedDays || []).indexOf(key) >= 0 };
+}
+function dayUndoHide() { clearTimeout(_dayUndoTimer); _dayUndo = null; var b = document.getElementById('dayUndoBar'); if (b) b.classList.remove('on'); }
+function dayUndoShow(u, msg) {
+  dayUndoHide();
+  u.put = daySig(u.key); _dayUndo = u;
+  var b = document.getElementById('dayUndoBar'); if (!b) return;
+  b.querySelector('span').textContent = msg; b.classList.add('on');
+  _dayUndoTimer = setTimeout(dayUndoHide, 20000);
+}
+function dayUndoDo() {
+  var u = _dayUndo; dayUndoHide();
+  if (!u) return;
+  if (u.shop !== currentShop || daySig(u.key) !== u.put) { alert('このあとに別の変更があったので、元に戻しませんでした。'); return; }
+  S.shifts[u.key] = u.prev;
+  if (!u.wasEdited) { var i = S.editedDays.indexOf(u.key); if (i >= 0) S.editedDays.splice(i, 1); }
+  renderAdminModal(); saveS();
+  showToast('元に戻しました');
+}
+// ===== いつもいるポジションが空いていたら知らせる【R9.1.1】 =====
+// 過去12週の同じ曜日で、8割以上の日に人がいたポジションを「いつもいる」とみなす（4日分より少ない時は出さない）。見るだけで、シフトは変えない。
+function usualGaps(key) {
+  var p = key.split('-').map(Number), d0 = new Date(p[0], p[1] - 1, p[2]), now = new Date(), today = dKey(now), out = [];
+  if (key < today || dayStatusOf(key) === 'closed') return out;
+  var SL = { before: '営業前', lunch: 'ランチ', dinner: 'ディナー' }, cur = S.shifts[key] || {};
+  Object.keys(SL).forEach(function (k) {
+    if (k === 'dinner' && dayStatusOf(key) === 'lunch') return;
+    var n = 0, cnt = {};
+    for (var w = 1; w <= 13; w++) {
+      var pk = dKey(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - 7 * w));
+      if (pk >= today || n >= 12 || (S.editedDays || []).indexOf(pk) < 0 || dayStatusOf(pk) === 'closed') continue;
+      var a = (S.shifts[pk] || {})[k] || []; if (!a.length) continue;
+      n++; var seen = {};
+      a.forEach(function (x) { if (x.pos && !seen[x.pos]) { seen[x.pos] = 1; cnt[x.pos] = (cnt[x.pos] || 0) + 1; } });
+    }
+    if (n < 4) return;
+    var here = cur[k] || [];
+    if (!here.length) { out.push({ l: SL[k], t: '誰も入っていません' }); return; }
+    var miss = S.positions.filter(function (q) { return cnt[q] >= n * 0.8 && !here.some(function (x) { return x.pos === q; }); });
+    if (miss.length) out.push({ l: SL[k], t: miss.join('・') });
+  });
+  return out;
+}
+function renderUsualGaps(key) {
+  var el = document.getElementById('adminGap'); if (!el) return;
+  var g = usualGaps(key);
+  el.innerHTML = g.length ? '<div class="gap-box"><b>⚠ いつもいるポジションが空いています</b>' + g.map(function (x) { return '<div><i>' + x.l + '</i>' + escHtml(x.t) + '</div>'; }).join('') + '</div>' : '';
+}
+
 function delAdminShiftEl(el) {
   var key = el.getAttribute('data-key');
   var sess = el.getAttribute('data-sess');
   var idx = parseInt(el.getAttribute('data-idx'), 10);
+  var who = (S.shifts[key][sess][idx] || {}).name || '';
+  var before = dayUndoSnap(key);
   S.shifts[key][sess].splice(idx, 1);
   if (!S.editedDays) S.editedDays = [];
   if (S.editedDays.indexOf(key) < 0) S.editedDays.push(key);
   renderAdminModal(); saveS();
+  dayUndoShow(before, who + 'さんを' + ({before:'営業前', lunch:'ランチ', dinner:'ディナー'}[sess] || '') + 'から外しました');
 }
 function updShiftPosEl(el) {
   var key = el.getAttribute('data-key');
@@ -7424,11 +7544,13 @@ function copyFromDatePicker() {
   if (!S.shifts[fromKey] || (!S.shifts[fromKey].before.length && !S.shifts[fromKey].lunch.length && !S.shifts[fromKey].dinner.length)) {
     alert((fromDate.getMonth()+1) + '/' + fromDate.getDate() + ' にシフトデータがありません'); return;
   }
-  if (!confirm((fromDate.getMonth()+1) + '/' + fromDate.getDate() + ' のシフトを ' + (cur.getMonth()+1) + '/' + cur.getDate() + ' にコピーしますか？')) return;
+  if (!confirm((fromDate.getMonth()+1) + '/' + fromDate.getDate() + ' のシフトを ' + (cur.getMonth()+1) + '/' + cur.getDate() + ' にコピーしますか？\n' + (cur.getMonth()+1) + '/' + cur.getDate() + ' のいまのシフトは置き換わります。')) return;
+  var before = dayUndoSnap(curKey);
   S.shifts[curKey] = JSON.parse(JSON.stringify(S.shifts[fromKey]));
   if (!S.editedDays) S.editedDays = [];
   if (S.editedDays.indexOf(curKey) < 0) S.editedDays.push(curKey);
   renderAdminModal(); saveS();
+  dayUndoShow(before, 'シフトをコピーしました');
 }
 
 // ===== PDF =====
@@ -8639,6 +8761,6 @@ window.onload = function() {
 };
 </script>
 <script src="intro-space.js?v=20261220"></script>
-<script src="coach.js?v=20261225"></script>
+<script src="coach.js?v=20270101"></script>
 
 </html>
