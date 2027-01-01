@@ -775,9 +775,12 @@ function fhHoursOf(){return cfg.fhHours!=null?num(cfg.fhHours):1.5}
 // ===== 通販（ふるさと納税・EC）の売上【2027.1.1】 =====
 //   月ごと・税込で持つ。furu＝ふるさと納税の請求金額、base＝BASEの「売上確定」の入金額（手数料を引いた後）。どちらも食品なので税抜は÷1.08
 //   商品の仕入は本店の口座から払っているため、原価（売上の60%）を、本店とマルコの食材費を出す時に仕入の合計から外す
-//   画面で直した値は sales_daily/ec に保存し、どの端末でも同じ数字になる。下は最初の値（2026/12のBASEは12/7まで確認した分）
+//   画面で直した値は sales_daily/ec に保存し、どの端末でも同じ数字になる。下は最初の値
 const EC_BASE={"2026/10":{furu:127500,base:8420},"2026/11":{furu:63300,base:8747},"2026/12":{furu:682500,base:57300}};
 const EC_RATE=0.6;
+// 箱詰め・発送の人件費：1件3分（社長の目安）。件数は税込の売上÷1件の平均4,900円で出す（2026/10〜12の実績は192件で941,767円）。本店の1時間あたりの人件費を掛けて、本店から通販へ移す
+const EC_MIN=3, EC_UNIT=4900;
+function ecHours(ym){const e=ecRaw(ym);return (e.furu+e.base)/EC_UNIT*EC_MIN/60}
 function ecRaw(ym){const v=((fbSales&&fbSales.ec)||{})[ym.replace("/","")],c=(cfg.ec||{})[ym],b=EC_BASE[ym]||{},g=j=>num(v&&v[j]!=null?v[j]:c&&c[j]!=null?c[j]:b[j]);return {furu:g("furu"),base:g("base")}}
 function ecOf(ym){const e=ecRaw(ym),t=e.furu+e.base;return (cfg.tax||"税抜")==="税抜"?t/1.08:t}
 async function ecSave(ym,j,val){
@@ -801,8 +804,9 @@ function bizSplit(k,m,f,fx,xr){
   else{const rest=f-fF-fE,t=sh+sm;fH=t>0?rest*sh/t:rest;fM=t>0?rest*sm/t:0}
   const X=fx||0, xM=k>=MARCO_FROM?Math.min(X,marcoFixedOf(k)/(net?1.1:1)*xr):0;
   const cF=m.hh>0?Math.min(m.本店.c,fhHoursOf()*(m.fhd||0)*m.本店.c/m.hh):0;
+  const cE=m.hh>0?Math.min(m.本店.c-cF,ecHours(k)*m.本店.c/m.hh):0;
   const mk=(s,f,c,x)=>({s,f,c,x,o:s-f-c-x});
-  return {本店:mk(sh,fH,m.本店.c-cF,X-xM),マルコ:mk(sm,fM,m.マルコ.c,xM),FishHack:mk(sf,fF,cF,0),通販:mk(m.ec,fE,0,0)};
+  return {本店:mk(sh,fH,m.本店.c-cF-cE,X-xM),マルコ:mk(sm,fM,m.マルコ.c,xM),FishHack:mk(sf,fF,cF,0),通販:mk(m.ec,fE,cE,0)};
 }
 function fhLeft(){return fhHoursOf()>0?"":"人件費"}   // まだ本店に入ったままの費用
 let anArgs=null;
@@ -876,7 +880,7 @@ function renderAnnual(fy,months,M,fhOk,labNote){
   const bz=(l,c,b)=>`<td class="l"><b class="${c}">${l}</b></td><td class="sl">${yen(b.s)}</td><td>${yen(b.f)}${r1(b.f,b.s)}</td><td>${inH(b,b.c,"本店に含む")}</td><td>${inH(b,b.x,"原価に含む")}</td><td>${pf(b.o)}${r1(b.o,b.s)}</td>`;
   const all={s:0,f:0,c:0,x:0,o:0};BZ.forEach(b=>Object.keys(all).forEach(j=>all[j]+=BT[b][j]));
   document.getElementById("anBiz").innerHTML=FT.n?`<thead><tr><th class="l">${FT.n}か月の計</th><th>売上</th><th>食材費</th><th>人件費</th><th>固定費</th><th>営業利益</th></tr></thead><tbody><tr>${bz("本店","gh",BT.本店)}</tr><tr>${bz("マルコ","gm",BT.マルコ)}</tr><tr>${bz("FishHack","gf",BT.FishHack)}</tr><tr>${bz("通販","ge",BT.通販)}</tr><tr class="tot">${bz("全社","",all)}</tr></tbody>`:"";
-  document.getElementById("anBizNote").innerHTML=(left?`<b>FishHackの営業利益は、${left}を引く前の金額です。</b>その分は本店に入っているため、本店は低く、FishHackは高く出ています。下の設定を入れると分けられます。`:"")+(fhHoursOf()>0?`FishHackの人件費は「納品1日に${fhHoursOf()}時間 × 納品の日数 × 本店の1時間あたりの人件費」で、本店から移しています。`:"")+` FishHackの固定費は原価率${num(cfg.fhRate!=null?cfg.fhRate:60)}%に含めています。通販（ふるさと納税・EC）の原価は60%で計算し、作業の人件費は本店に入ったままです。昨対には通販を入れていません。`+" 本店の固定費には、会社共通の費用と賞与も入っています。本店とマルコの食材費の分け方は目安です。";
+  document.getElementById("anBizNote").innerHTML=(left?`<b>FishHackの営業利益は、${left}を引く前の金額です。</b>その分は本店に入っているため、本店は低く、FishHackは高く出ています。下の設定を入れると分けられます。`:"")+(fhHoursOf()>0?`FishHackの人件費は「納品1日に${fhHoursOf()}時間 × 納品の日数 × 本店の1時間あたりの人件費」で、本店から移しています。`:"")+` FishHackの固定費は原価率${num(cfg.fhRate!=null?cfg.fhRate:60)}%に含めています。通販（ふるさと納税・EC）の原価は60%、箱詰め・発送の人件費は1件${EC_MIN}分で計算し、本店から移しています。昨対には通販を入れていません。`+" 本店の固定費には、会社共通の費用と賞与も入っています。本店とマルコの食材費の分け方は目安です。";
   // 2段目の見出しを1段目の高さぶん下にずらして固定
   requestAnimationFrame(fitAnnual);
   const labMonths=months.filter(k=>M[k].lab.size).map(k=>+k.slice(5)+"月");
