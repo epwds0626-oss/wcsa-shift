@@ -82,6 +82,18 @@ nav{display:flex;gap:2px}
 .modal-hd .close-btn{position:absolute;top:12px;right:12px;font-size:26px;line-height:1;padding:6px 10px;color:var(--text)}
 .modal-hd .close-btn:hover{background:var(--bg)}
 .close-btn:hover{color:var(--accent3)}
+/* 【R9.1.1】管理者シフト：日付とボタンの行は、スクロールしても上に固定する */
+#adminModal{padding-top:0}
+#adminModal .modal{padding-top:0;margin-top:20px}
+#adminModal .modal-hd{position:sticky;top:0;z-index:20;background:#fff;margin:0 -24px 18px;padding:16px 68px 12px 24px;border-radius:14px 14px 0 0}
+@media(max-width:700px){
+  #adminModal .modal{margin-top:10px}
+  #adminModal .modal-hd{display:block;margin:0 -14px 14px;padding:10px 14px 8px}
+  #adminModal .modal-title{font-size:17px;padding-right:44px;margin-bottom:8px}
+  #adminModal .modal-hd>div:last-child{flex-wrap:nowrap!important;overflow-x:auto}
+  #adminModal .modal-hd>div:last-child>*{flex-shrink:0}
+  #adminModal .modal-hd .close-btn{top:2px;right:6px}
+}
 
 .sess-tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
 .sess-tab{padding:7px 18px;border-radius:18px;border:1px solid var(--border);background:none;color:var(--text2);cursor:pointer;font-size:13px;font-family:inherit}
