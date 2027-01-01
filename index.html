@@ -82,17 +82,17 @@ nav{display:flex;gap:2px}
 .modal-hd .close-btn{position:absolute;top:12px;right:12px;font-size:26px;line-height:1;padding:6px 10px;color:var(--text)}
 .modal-hd .close-btn:hover{background:var(--bg)}
 .close-btn:hover{color:var(--accent3)}
-/* 【R9.1.1】管理者シフト：日付とボタンの行は、スクロールしても上に固定する */
-#adminModal{padding-top:0}
-#adminModal .modal{padding-top:0;margin-top:20px}
-#adminModal .modal-hd{position:sticky;top:0;z-index:20;background:#fff;margin:0 -24px 18px;padding:16px 68px 12px 24px;border-radius:14px 14px 0 0}
-@media(max-width:700px){
-  #adminModal .modal{margin-top:10px}
-  #adminModal .modal-hd{display:block;margin:0 -14px 14px;padding:10px 14px 8px}
-  #adminModal .modal-title{font-size:17px;padding-right:44px;margin-bottom:8px}
-  #adminModal .modal-hd>div:last-child{flex-wrap:nowrap!important;overflow-x:auto}
-  #adminModal .modal-hd>div:last-child>*{flex-shrink:0}
-  #adminModal .modal-hd .close-btn{top:2px;right:6px}
+/* 【R9.1.1】シフトの日別画面（管理者・スタッフ）：日付とボタンの行は、スクロールしても上に固定する */
+.modal-bg.day-modal{padding-top:0}
+.modal-bg.day-modal .modal{padding-top:0;margin-top:20px}
+.modal-bg.day-modal .modal-hd{position:sticky;top:0;z-index:20;background:#fff;margin:0 -24px 18px;padding:16px 68px 12px 24px;border-radius:14px 14px 0 0}
+@media(max-width:768px){
+  .modal-bg.day-modal .modal{margin-top:10px}
+  .modal-bg.day-modal .modal-hd{display:block;margin:0 -14px 14px;padding:10px 14px 8px}
+  .modal-bg.day-modal .modal-title{font-size:17px;padding-right:44px;margin-bottom:8px}
+  .modal-bg.day-modal .modal-hd>div:last-child{flex-wrap:nowrap!important;overflow-x:auto}
+  .modal-bg.day-modal .modal-hd>div:last-child>*{flex-shrink:0}
+  .modal-bg.day-modal .modal-hd .close-btn{top:2px;right:6px}
 }
 
 .sess-tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
@@ -364,6 +364,19 @@ button:focus-visible,select:focus-visible,input:focus-visible,.hcard:focus-visib
   .wish-form,.acard,.admin-cal{padding:16px 14px}
 }
 @media(max-width:360px){.mode-switch .shop-btn,.menu-open{font-size:12px}.nav-btn{padding:0 4px;font-size:13px}}
+@media(max-width:1000px){
+  body:has(.day-modal.open) #coach,body:has(.day-modal.open) #coach-mini{display:none!important}  /* 日別画面では新米くんがボタンに重なるので、スマホとタブレットだけ隠す */
+}
+@media(max-width:600px){
+  /* 【R9.1.1】管理者のシフト表：スマホでは1人を2段にして、名前もポジションも切れずに見えるようにする */
+  #adminShiftWrap thead{display:none}
+  #adminShiftWrap table,#adminShiftWrap tbody{display:block}
+  #adminShiftWrap .shift-row{display:grid;grid-template-columns:1fr 88px 88px;gap:6px;align-items:center;padding:8px 10px;border-radius:8px;margin-bottom:6px}
+  #adminShiftWrap .shift-row td{display:block;padding:0}
+  #adminShiftWrap .shift-row td:nth-child(4){grid-column:1/3}
+  #adminShiftWrap .shift-row td:nth-child(4) select{width:100%}
+  #adminShiftWrap .shift-row td:nth-child(5){text-align:right}
+}
 </style>
 </head>
 <body>
@@ -1257,7 +1270,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
 </div>
 
 <!-- SHIFT MODAL (calendar) -->
-<div class="modal-bg" id="shiftModal">
+<div class="modal-bg day-modal" id="shiftModal">
   <div class="modal">
     <div class="modal-hd">
       <div class="modal-title" id="shiftModalTitle"></div>
@@ -1274,7 +1287,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
 </div>
 
 <!-- ADMIN SHIFT MODAL -->
-<div class="modal-bg" id="adminModal">
+<div class="modal-bg day-modal" id="adminModal">
   <div class="modal">
     <div class="modal-hd">
       <div class="modal-title" id="adminModalTitle"></div>
@@ -1284,10 +1297,13 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
           <option value="lunch">ランチのみ</option>
           <option value="closed">休業日</option>
         </select>
+        <span style="display:inline-flex;gap:6px">
+        <button class="btn btn-s" style="font-size:12px;padding:5px 10px;font-weight:700" onclick="openAdminNextDay(-1)" title="前の日のシフトを見る">‹ 前の日</button>
+        <button class="btn btn-s" style="font-size:12px;padding:5px 10px;font-weight:700" onclick="openAdminNextDay(1)" title="次の日のシフトを作る">次の日 ›</button>
+        </span>
         <button class="btn btn-s" style="font-size:12px;padding:5px 10px" onclick="copyFromPrevDay()">📋 前日コピー</button>
         <button class="btn btn-s" style="font-size:12px;padding:5px 10px" onclick="copyFromLastWeek()">🗓 先週コピー</button>
         <button class="btn btn-s" style="font-size:12px;padding:5px 10px" onclick="copyFromDatePicker()">📅 日付指定コピー</button>
-        <button class="btn btn-s" style="font-size:12px;padding:5px 10px;font-weight:700" onclick="openAdminNextDay()" title="次の日のシフトを作る">次の日 ›</button>
         <button class="btn btn-b" onclick="exportDayPDF('admin')">📄 PDF</button>
         <button class="close-btn" onclick="closeModal('adminModal')">&#10005;</button>
       </div>
@@ -7066,9 +7082,9 @@ function renderAdminCal() {
   laborMonthSum();
 }
 
-function openAdminModal(date) {
+function openAdminModal(date, sess) {
   S.adminSelDate = date;
-  S.adminSess = 'before';
+  S.adminSess = sess || 'before';
   var key = dKey(date);
   applyFixed(key);
   var DOW = ['日','月','火','水','木','金','土'];
@@ -7086,10 +7102,11 @@ function openAdminModal(date) {
   var mb = document.querySelector('#adminModal .modal'); if (mb) mb.scrollTop = 0;
 }
 // 【R8.12.7】次の日のシフトを作る
-function openAdminNextDay() {
+// 【R9.1.1】前の日にも動ける。見ていた時間帯（営業前・ランチ・ディナー）はそのまま引き継ぐ
+function openAdminNextDay(step) {
   if (!S.adminSelDate) return;
   var d = S.adminSelDate;
-  openAdminModal(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
+  openAdminModal(new Date(d.getFullYear(), d.getMonth(), d.getDate() + (step || 1)), S.adminSess);
 }
 // 【R8.12.7】もう一方の店（本店⇔マルコ）の同じ日のシフトを表示（見るだけ）
 var _otherShopTok = 0;
@@ -7159,7 +7176,8 @@ function renderAdminModal() {
   for (i = 0; i < tabs.length; i++) {
     var t = document.createElement('button');
     t.className = 'sess-tab' + (tabs[i].k === sess ? ' ' + tabs[i].c : '');
-    t.textContent = tabs[i].l;
+    var tn = ((S.shifts[dKey(S.adminSelDate)] || {})[tabs[i].k] || []).length;
+    t.textContent = tabs[i].l + ' ' + tn + '人';   // 【R9.1.1】その時間帯の人数
     (function(k){ t.onclick = function(){ S.adminSess = k; renderAdminModal(); }; })(tabs[i].k);
     tabsEl.appendChild(t);
   }
@@ -7208,6 +7226,8 @@ function renderAdminModal() {
     var startO = startOpts.replace('value="' + arr[i].start + '">', 'value="' + arr[i].start + '" selected>');
     var endO = endOpts.replace('value="' + arr[i].end + '">', 'value="' + arr[i].end + '" selected>');
     var posO = posOpts2.replace('value="' + arr[i].pos + '">', 'value="' + arr[i].pos + '" selected>');
+    // 【R9.1.1】ポジションが空、または一覧にない名前のとき、先頭の「刺場」に見えてしまうのを防ぐ
+    if (S.positions.indexOf(arr[i].pos) < 0) posO = '<option value="' + escHtml(arr[i].pos || '') + '" selected>' + (arr[i].pos ? escHtml(arr[i].pos) : '（未設定）') + '</option>' + posOpts2;
     html += '<tr class="shift-row"><td style="font-weight:700">' + arr[i].name + '</td>'
       + '<td><select class="fsel" style="width:88px" data-key="' + key + '" data-sess="' + sess + '" data-idx="' + i + '" data-field="start" onchange="updAdminShiftEl(this)">' + startO + '</select></td>'
       + '<td><select class="fsel" style="width:88px" data-key="' + key + '" data-sess="' + sess + '" data-idx="' + i + '" data-field="end" onchange="updAdminShiftEl(this)">' + endO + '</select></td>'
