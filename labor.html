@@ -764,7 +764,7 @@ function renderAnnual(fy,months,M,fhOk,labNote){
   const foodYen=k=>{const fo=typeof foodOf==="function"?foodOf(k):null;if(!fo)return null;return (cfg.tax||"税抜")==="税抜"?fo.P/1.08:fo.P};
   const flp=(c,f,s)=>{if(s<=0||f==null)return "—";const v=(c+f)/s*100;return `<span class="pill ${v<=60?"ok":v<=65?"w":"c"}">${v.toFixed(1)}%</span>`};
   const pf=v=>v==null?"—":`<b style="color:${v>=0?"var(--ok)":"var(--crit)"}">${v<0?"−":""}${yen(Math.abs(v))}</b>`;
-  const FT={f:0,s:0,c:0,n:0,x:0};
+  const FT={f:0,s:0,c:0,n:0,x:0,xm:0};   // xm＝固定費を引いた月数（途中の月は日数の割合）
   months.forEach(k=>{
     const m=M[k],hs=m.本店,ms=m.マルコ,allS=hs.s+ms.s+m.fh,allC=hs.c+ms.c,allSL=hs.sl+ms.sl+m.fhl,allCM=hs.cm+ms.cm,n=m.lab.size;
     const dim=new Date(+k.slice(0,4),+k.slice(5,7),0).getDate();
@@ -782,12 +782,14 @@ function renderAnnual(fy,months,M,fhOk,labNote){
       <td class="sl">${y(allS)}${yoy(cc,cp)}</td><td><b>${y(allC)}</b></td><td class="rt">${fr(pct(allCM,allSL))}</td>
       ${(()=>{const mode=foodModeOf(), rateMode=mode!=="ledger", aq=mode==="avg"?foodQuarter(k):null;
         const f=mode==="avg"?(aq?hs.s*aq.h+ms.s*aq.m+m.fh*num(cfg.fhRate!=null?cfg.fhRate:60)/100:null):rateMode?hs.s*foodRateH()+ms.s*foodRateM()+m.fh*num(cfg.fhRate!=null?cfg.fhRate:60)/100:foodYen(k);const fo=rateMode?{src:"台帳"}:(typeof foodOf==="function"?foodOf(k):null);
-        const fx=fixedOf(k);
+        // 途中の月は、過ぎた日数の分だけ固定費を引く（1か月分を丸ごと引くと、月初に大きな赤字に見えるため）【2027.1.1】
+        const now=new Date(), nowYm=dstr(now).slice(0,7), xr=k===nowYm?now.getDate()/dim:k>nowYm?0:1;
+        const fxM=fixedOf(k), fx=fxM==null?null:fxM*xr;
         if(f==null||!allS)return `<td>—</td><td>—</td><td>—</td><td>${fx==null?"—":yen(fx)}</td><td class="rt">—</td>`;
-        FT.f+=f;FT.s+=allS;FT.c+=allC;FT.n++;FT.x+=fx||0;
+        FT.f+=f;FT.s+=allS;FT.c+=allC;FT.n++;FT.x+=fx||0;FT.xm+=xr;
         const op=allS-allC-f-(fx||0);
         const part=n&&n<dim?' <span class="chip w" title="人件費が月の一部の日だけのため、利益が多めに出ています">人件費一部</span>':"";
-        return `<td>${yen(f)}${fo&&fo.src==="台帳"?'':' <span class="chip s">入力</span>'}<div class="note">${(f/allS*100).toFixed(1)}%</div></td><td>${flp(allC,f,allS)}</td><td>${pf(allS-allC-f)}<div class="note">${((allS-allC-f)/allS*100).toFixed(1)}%</div></td><td>${fx==null?"—":yen(fx)}</td><td class="rt">${pf(op)}<div class="note">${(op/allS*100).toFixed(1)}%</div>${part}</td>`})()}
+        return `<td>${yen(f)}${fo&&fo.src==="台帳"?'':' <span class="chip s">入力</span>'}<div class="note">${(f/allS*100).toFixed(1)}%</div></td><td>${flp(allC,f,allS)}</td><td>${pf(allS-allC-f)}<div class="note">${((allS-allC-f)/allS*100).toFixed(1)}%</div></td><td>${fx==null?"—":yen(fx)}${xr>0&&xr<1?`<div class="note">${now.getDate()}日分</div>`:""}</td><td class="rt">${pf(op)}<div class="note">${(op/allS*100).toFixed(1)}%</div>${part}</td>`})()}
       <td>${n?(n<dim?`<span class="chip w">${n}/${dim}日</span>`:`${n}日`):'<span class="note">打刻なし</span>'}</td></tr>`;
   });
   const tS=T.本店.s+T.マルコ.s+T.fh,tC=T.本店.c+T.マルコ.c,tSL=T.本店.sl+T.マルコ.sl+T.fhl,tCM=T.本店.cm+T.マルコ.cm;
@@ -804,7 +806,7 @@ function renderAnnual(fy,months,M,fhOk,labNote){
     <div class="tile"><div class="lb">人件費（打刻のある日）</div><div class="v">${yen(tC)}</div><div class="d">本店 ${yen(T.本店.c)} ／ マルコ ${yen(T.マルコ.c)} ／ 実働 ${T.h.toFixed(0)}h</div></div>
     <div class="tile"><div class="lb">人件費率（同じ日の売上で計算）</div><div class="v">${pct(tCM,tSL)!=null?pct(tCM,tSL).toFixed(1)+"%":"—"}</div><div class="d">人件費 ${yen(tCM)} ÷ 売上 ${yen(tSL)}（両方そろった日）</div></div>
     ${FT.n?`<div class="tile"><div class="lb">利益（売上−人件費−食材費・${FT.n}か月）</div><div class="v">${yen(FT.s-FT.c-FT.f)}</div><div class="d">食材費 ${yen(FT.f)}（${(FT.f/FT.s*100).toFixed(1)}%）／ FL比率 <b class="rtv">${((FT.c+FT.f)/FT.s*100).toFixed(1)}%</b></div><div class="d">利益率 ${((FT.s-FT.c-FT.f)/FT.s*100).toFixed(1)}%（固定費を引く前）</div></div>
-    <div class="tile"><div class="lb">営業利益（固定費も引いた後・${FT.n}か月）</div><div class="v" style="color:${FT.s-FT.c-FT.f-FT.x>=0?"var(--ok)":"var(--crit)"}">${yen(FT.s-FT.c-FT.f-FT.x)}</div><div class="d">固定費 ${yen(FT.x)}（月平均 ${yen(FT.x/FT.n)}）</div><div class="d">営業利益率 <b class="rtv">${((FT.s-FT.c-FT.f-FT.x)/FT.s*100).toFixed(1)}%</b>（借入返済・税金・役員の個人負担分は含まない）</div></div>`:""}`;
+    <div class="tile"><div class="lb">営業利益（固定費も引いた後・${FT.n}か月）</div><div class="v" style="color:${FT.s-FT.c-FT.f-FT.x>=0?"var(--ok)":"var(--crit)"}">${yen(FT.s-FT.c-FT.f-FT.x)}</div><div class="d">固定費 ${yen(FT.x)}（月平均 ${yen(FT.xm>0?FT.x/FT.xm:0)}）</div><div class="d">営業利益率 <b class="rtv">${((FT.s-FT.c-FT.f-FT.x)/FT.s*100).toFixed(1)}%</b>（借入返済・税金・役員の個人負担分は含まない）</div></div>`:""}`;
   document.getElementById("anStatus").textContent=
     `人件費は給与システムに打刻がある日だけ計算しています（${labMonths.length?labMonths.join("・"):"該当なし"}）${labNote}。率は人件費と売上が両方そろった日だけで計算（全社はFishHack売上を含む）。`+
     (fhOk?"":" FishHackの売上を取得できませんでした。")+
