@@ -909,7 +909,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
         <div class="ch-glow" id="ch-big-glow" style="background:var(--accent)"></div>
         <div class="ch-top">
           <div>
-            <div class="ch-card-label">月間売上（税込）</div>
+            <div class="ch-card-label">月間売上（<span class="ch-tax-word">税込</span>）</div>
             <div class="ch-card-title" id="ch-big-title">前年比 120% 達成チャレンジ</div>
           </div>
           <div class="ch-badge ch-badge-big" id="ch-big-status-badge">TEAM</div>
@@ -933,7 +933,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
         <div class="ch-remain" id="ch-big-remain">目標まで <strong>¥—</strong></div>
         <div class="ch-lastupdate" id="ch-big-lastupdate"></div>
         <div class="ch-update-row" id="ch-big-edit" style="display:none">
-          <div><div class="ch-update-label">今月実績（税込）</div><input class="ch-inp" type="number" id="ch-big-inp-current" placeholder="例: 2500000"></div>
+          <div><div class="ch-update-label">今月実績（<span class="ch-tax-word">税込</span>）</div><input class="ch-inp" type="number" id="ch-big-inp-current" placeholder="例: 2500000"></div>
           <div><div class="ch-update-label" id="ch-big-base-label">比較基準（前年同月）</div><input class="ch-inp" type="number" id="ch-big-inp-base" placeholder="例: 2200000"></div>
           <button class="btn btn-y" onclick="saveChallengeData('big')">保存</button>
         </div>
@@ -1007,7 +1007,7 @@ document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && docu
         <div class="ch-remain" id="ch-spot-remain"></div>
         <div class="ch-lastupdate" id="ch-spot-lastupdate"></div>
         <div class="ch-update-row" id="ch-spot-edit" style="display:none">
-          <div><div class="ch-update-label">今月平均客単価（税込）</div><input class="ch-inp" type="number" id="ch-spot-inp-current" placeholder="例: 1150"></div>
+          <div><div class="ch-update-label">今月平均客単価（<span class="ch-tax-word">税込</span>）</div><input class="ch-inp" type="number" id="ch-spot-inp-current" placeholder="例: 1150"></div>
           <div><div class="ch-update-label" id="ch-spot-base-label">比較基準（前年同月）</div><input class="ch-inp" type="number" id="ch-spot-inp-base" placeholder="例: 1050"></div>
           <button class="btn btn-y" onclick="saveChallengeData('spot')">保存</button>
         </div>
@@ -3667,6 +3667,8 @@ function updateChallengUI(d, shopKey) {
   var isMarco = shopKey === 'marco';
   // === BIG ===
   var bigCurrent = d.big_current || 0;
+  // 本店の売上実績CSV「当年実績」は税抜、マルコの「純売上(税込)」は税込【2027.1.1 社長確認】
+  document.querySelectorAll('.ch-tax-word').forEach(function(el){ el.textContent = isMarco ? '税込' : '税抜'; });
   var bigBase = d.big_base || 0;
   var bigTarget = bigBase > 0 ? Math.round(bigBase * 1.2) : 0;
   var bigPct = bigTarget > 0 ? Math.round(bigCurrent / bigTarget * 100) : 0;
@@ -4454,8 +4456,8 @@ function renderIncentive(shopKey) {
     var tableEl  = document.getElementById('ch-inc-table');
     var updEl    = document.getElementById('ch-inc-updated');
 
-    // 原資計算（税抜売上1%）
-    var taxExcl = fireData.big_current ? Math.round(fireData.big_current / 1.1) : 0;
+    // 原資計算（税抜売上1%）。本店の big_current はもともと税抜なので割らない。マルコは税込なので÷1.1【2027.1.1 修正】
+    var taxExcl = fireData.big_current ? Math.round(isEnya ? fireData.big_current : fireData.big_current / 1.1) : 0;
     var pool = Math.round(taxExcl * 0.01);
 
     if (poolEl) poolEl.textContent = pool > 0 ? '¥' + fmtYen(pool) : '¥—';

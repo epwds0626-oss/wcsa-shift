@@ -559,7 +559,7 @@ function applyFbSales(){
     cfg.sales[d0]=cfg.sales[d0]||{};
     if(est>0){cfg.sales[d0]["マルコ"]=est;fbEst.add(d0)}else{delete cfg.sales[d0]["マルコ"]}
   }
-  if(Object.keys(H).length)cfg.salesCol["本店"]="WCSA（売上実績・当年実績）";
+  if(Object.keys(H).length)cfg.salesCol["本店"]="WCSA（売上実績・当年実績・税抜）";
   if(Object.keys(M).length)cfg.salesCol["マルコ"]=`WCSA（日報一覧・総売上${cfg.tax||"税抜"}）`;
   saveCfg();
 }
