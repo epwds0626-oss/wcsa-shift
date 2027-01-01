@@ -141,9 +141,12 @@ body.annual-mode #app,body.annual-mode #empty{display:none!important}
 /* 年間まとめ：画面幅いっぱい・コンパクト表示・見出し行と月の列を固定 */
 .annual{max-width:min(1680px,100%)}
 #anWrap{max-height:calc(100vh - 120px);overflow:auto}
-#anTable th,#anTable td{padding:6px 6px;font-size:13px}
-#anTable th{font-size:12px;line-height:1.25}
-#anTable .yoy,#anTable td .note,#anTable .chip{font-size:12px}
+#anTable{--f:13px}
+#anTable th,#anTable td{padding:5px calc(var(--f)*.45);font-size:var(--f)}
+#anTable th{font-size:calc(var(--f) - 1px);line-height:1.25}
+#anTable .yoy,#anTable .note,#anTable .chip{font-size:calc(var(--f) - 1px)}
+#anTable .rate .pill{font-size:calc(var(--f) - .5px);min-width:0;padding:0 7px;line-height:1.5}
+#anTable tr.empty td{padding-top:1px;padding-bottom:1px;line-height:1.55}
 #anTable thead{position:sticky;top:0;z-index:3}
 #anTable thead th{position:static;background:var(--panel)}
 #anTable td:first-child,#anTable thead tr:first-child th:first-child{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 0 var(--line)}
@@ -776,17 +779,27 @@ function bizSplit(k,m,f,fx,xr){
 }
 function fhLeft(){return fhHoursOf()>0?"":"人件費"}   // まだ本店に入ったままの費用
 let anArgs=null;
+// 年間の表が横にはみ出す時は、収まるまで字を少しずつ小さくする（11pxまで。スマホは小さくなりすぎるので横に動かす）
+function fitAnnual(){
+  const w=document.getElementById("anWrap"),t=document.getElementById("anTable");if(!w||!t||!t.rows.length)return;
+  let f=13;t.style.setProperty("--f",f+"px");
+  if(window.innerWidth>=1000)while(w.scrollWidth>w.clientWidth&&f>11){f-=.25;t.style.setProperty("--f",f+"px")}
+  const r1=t.querySelector("thead tr");if(r1)t.style.setProperty("--anH1",r1.getBoundingClientRect().height+"px");
+}
+window.addEventListener("resize",fitAnnual);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitAnnual);
 function renderAnnual(fy,months,M,fhOk,labNote){
   anArgs=[fy,months,M,fhOk,labNote];
   const T={本店:{c:0,s:0,sl:0,cm:0},マルコ:{c:0,s:0,sl:0,cm:0},fh:0,fhl:0,lab:0,h:0};
   const pct=(c,s)=>s>0&&c>0?(c/s*100):null;
   const fr=v=>{if(v==null)return "—";const t=num(cfg.target||30);return `<span class="pill ${v<=t?"ok":v<=t+5?"w":"c"}">${v.toFixed(1)}%</span>`};
+  const fr2=v=>v==null?"":`<div class="rate">${fr(v)}</div>`;   // 率は人件費の下に出す（列を減らして、横に動かさず全体を見せる）
   const y=v=>v?yen(v):"—";
   const yoy=(c,p)=>p>0&&c>0?`<div class="yoy ${c>=p?"up":"down"}">昨対 ${(c/p*100).toFixed(1)}%</div>`:"";
   const P={本店:0,マルコ:0,fh:0,cmpCur:0,cmpPrev:0,hc:0,mc:0,fc:0};
   const maxS=Math.max(1,...months.map(k=>M[k].本店.s+M[k].マルコ.s+M[k].fh));
-  let h=`<thead><tr><th class="l" rowspan="2">月</th><th colspan="4" class="grp gh">本店</th><th colspan="4" class="grp gm">マルコ</th><th colspan="2" class="grp gf">FishHack</th><th colspan="3" class="grp">全社</th><th colspan="5" class="grp">利益（全社）</th><th rowspan="2">人件費<br>の日数</th></tr>
-  <tr><th>売上</th><th>人件費</th><th>率</th><th class="rt">営業利益</th><th>売上</th><th>人件費</th><th>率</th><th class="rt">営業利益</th><th>売上</th><th class="rt">営業利益${fhLeft()?`<div class="note">${fhLeft()}<br>を引く前</div>`:""}</th><th>売上</th><th>人件費</th><th class="rt">率</th><th>食材費</th><th>FL比率</th><th>利益<div class="note">固定費前</div></th><th>固定費</th><th class="rt">営業利益</th></tr></thead><tbody>`;
+  let h=`<thead><tr><th class="l" rowspan="2">月</th><th colspan="3" class="grp gh">本店</th><th colspan="3" class="grp gm">マルコ</th><th colspan="2" class="grp gf">FishHack</th><th colspan="2" class="grp">全社</th><th colspan="5" class="grp">利益（全社）</th><th rowspan="2">人件費<br>の日数</th></tr>
+  <tr><th>売上</th><th>人件費</th><th class="rt">営業利益</th><th>売上</th><th>人件費</th><th class="rt">営業利益</th><th>売上</th><th class="rt">営業利益${fhLeft()?`<div class="note">${fhLeft()}<br>を引く前</div>`:""}</th><th>売上</th><th class="rt">人件費</th><th>食材費</th><th>FL比率</th><th>利益<div class="note">固定費前</div></th><th>固定費</th><th class="rt">営業利益</th></tr></thead><tbody>`;
   // 食材費（月の仕入合計・税込→売上の基準に合わせて換算）。利益＝全社売上−人件費−食材費（固定費は含まない）
   const foodYen=k=>{const fo=typeof foodOf==="function"?foodOf(k):null;if(!fo)return null;return (cfg.tax||"税抜")==="税抜"?fo.P/1.08:fo.P};
   const flp=(c,f,s)=>{if(s<=0||f==null)return "—";const v=(c+f)/s*100;return `<span class="pill ${v<=60?"ok":v<=65?"w":"c"}">${v.toFixed(1)}%</span>`};
@@ -810,11 +823,11 @@ function renderAnnual(fy,months,M,fhOk,labNote){
     const f=mode==="avg"?(aq?hs.s*aq.h+ms.s*aq.m+m.fh*num(cfg.fhRate!=null?cfg.fhRate:60)/100:null):rateMode?hs.s*foodRateH()+ms.s*foodRateM()+m.fh*num(cfg.fhRate!=null?cfg.fhRate:60)/100:foodYen(k);
     const fxM=fixedOf(k), fx=fxM==null||!xr?null:fxM*xr, on=f!=null&&!!allS, B=on?bizSplit(k,m,f,fx,xr):{};
     if(on)BZ.forEach(b=>Object.keys(BT[b]).forEach(j=>BT[b][j]+=B[b][j]));
-    h+=`<tr${!allS&&!allC?' class="closed"':""}><td class="l">${+k.slice(5)}月 <span class="note">${k.slice(0,4)}</span></td>
-      <td class="sl">${y(hs.s)}${yoy(hs.s,pv.本店)}</td><td>${y(hs.c)}</td><td>${fr(pct(hs.cm,hs.sl))}</td><td class="rt">${bo(B.本店,on)}</td>
-      <td class="sl">${y(ms.s)}${yoy(ms.s,pv.マルコ)}</td><td>${y(ms.c)}</td><td>${fr(pct(ms.cm,ms.sl))}</td><td class="rt">${bo(B.マルコ,on)}</td>
+    h+=`<tr${!allS&&!allC?' class="closed empty"':""}><td class="l">${+k.slice(5)}月 <span class="note">${k.slice(0,4)}</span></td>
+      <td class="sl">${y(hs.s)}${yoy(hs.s,pv.本店)}</td><td>${y(hs.c)}${fr2(pct(hs.cm,hs.sl))}</td><td class="rt">${bo(B.本店,on)}</td>
+      <td class="sl">${y(ms.s)}${yoy(ms.s,pv.マルコ)}</td><td>${y(ms.c)}${fr2(pct(ms.cm,ms.sl))}</td><td class="rt">${bo(B.マルコ,on)}</td>
       <td class="sl">${y(m.fh)}${yoy(m.fh,pv.fh)}</td><td class="rt">${bo(B.FishHack,on)}</td>
-      <td class="sl">${y(allS)}${yoy(cc,cp)}</td><td><b>${y(allC)}</b></td><td class="rt">${fr(pct(allCM,allSL))}</td>
+      <td class="sl">${y(allS)}${yoy(cc,cp)}</td><td class="rt"><b>${y(allC)}</b>${fr2(pct(allCM,allSL))}</td>
       ${(()=>{const fo=rateMode?{src:"台帳"}:(typeof foodOf==="function"?foodOf(k):null);
         if(f==null||!allS)return `<td>—</td><td>—</td><td>—</td><td>${fx==null?"—":yen(fx)}</td><td class="rt">—</td>`;
         FT.f+=f;FT.s+=allS;FT.c+=allC;FT.n++;FT.x+=fx||0;FT.xm+=xr;
@@ -824,9 +837,9 @@ function renderAnnual(fy,months,M,fhOk,labNote){
       <td>${n?(n<dim?`<span class="chip w">${n}/${dim}日</span>`:`${n}日`):'<span class="note">打刻なし</span>'}</td></tr>`;
   });
   const tS=T.本店.s+T.マルコ.s+T.fh,tC=T.本店.c+T.マルコ.c,tSL=T.本店.sl+T.マルコ.sl+T.fhl,tCM=T.本店.cm+T.マルコ.cm;
-  h+=`<tr class="tot"><td class="l">年間計</td><td class="sl">${y(T.本店.s)}${yoy(P.hc,P.本店)}</td><td>${y(T.本店.c)}</td><td>${fr(pct(T.本店.cm,T.本店.sl))}</td><td class="rt">${bo(BT.本店,FT.n)}</td>
-    <td class="sl">${y(T.マルコ.s)}${yoy(P.mc,P.マルコ)}</td><td>${y(T.マルコ.c)}</td><td>${fr(pct(T.マルコ.cm,T.マルコ.sl))}</td><td class="rt">${bo(BT.マルコ,FT.n)}</td>
-    <td class="sl">${y(T.fh)}${yoy(P.fc,P.fh)}</td><td class="rt">${bo(BT.FishHack,FT.n)}</td><td class="sl">${y(tS)}${yoy(P.cmpCur,P.cmpPrev)}</td><td><b>${y(tC)}</b></td><td class="rt">${fr(pct(tCM,tSL))}</td>
+  h+=`<tr class="tot"><td class="l">年間計</td><td class="sl">${y(T.本店.s)}${yoy(P.hc,P.本店)}</td><td>${y(T.本店.c)}${fr2(pct(T.本店.cm,T.本店.sl))}</td><td class="rt">${bo(BT.本店,FT.n)}</td>
+    <td class="sl">${y(T.マルコ.s)}${yoy(P.mc,P.マルコ)}</td><td>${y(T.マルコ.c)}${fr2(pct(T.マルコ.cm,T.マルコ.sl))}</td><td class="rt">${bo(BT.マルコ,FT.n)}</td>
+    <td class="sl">${y(T.fh)}${yoy(P.fc,P.fh)}</td><td class="rt">${bo(BT.FishHack,FT.n)}</td><td class="sl">${y(tS)}${yoy(P.cmpCur,P.cmpPrev)}</td><td class="rt"><b>${y(tC)}</b>${fr2(pct(tCM,tSL))}</td>
     ${FT.n?`<td>${yen(FT.f)}<div class="note">${(FT.f/FT.s*100).toFixed(1)}%</div></td><td>${flp(FT.c,FT.f,FT.s)}</td><td>${pf(FT.s-FT.c-FT.f)}<div class="note">${((FT.s-FT.c-FT.f)/FT.s*100).toFixed(1)}%</div></td><td>${yen(FT.x)}</td><td class="rt">${pf(FT.s-FT.c-FT.f-FT.x)}<div class="note">${((FT.s-FT.c-FT.f-FT.x)/FT.s*100).toFixed(1)}%・${FT.n}か月</div></td>`:`<td>—</td><td>—</td><td>—</td><td>—</td><td class="rt">—</td>`}<td>${T.lab}日</td></tr></tbody>`;
   const anT=document.getElementById("anTable");anT.innerHTML=h;
   // 事業ごとの内訳（年間計）
@@ -837,7 +850,7 @@ function renderAnnual(fy,months,M,fhOk,labNote){
   document.getElementById("anBiz").innerHTML=FT.n?`<thead><tr><th class="l">${FT.n}か月の計</th><th>売上</th><th>食材費</th><th>人件費</th><th>固定費</th><th>営業利益</th></tr></thead><tbody><tr>${bz("本店","gh",BT.本店)}</tr><tr>${bz("マルコ","gm",BT.マルコ)}</tr><tr>${bz("FishHack","gf",BT.FishHack)}</tr><tr class="tot">${bz("全社","",all)}</tr></tbody>`:"";
   document.getElementById("anBizNote").innerHTML=(left?`<b>FishHackの営業利益は、${left}を引く前の金額です。</b>その分は本店に入っているため、本店は低く、FishHackは高く出ています。下の設定を入れると分けられます。`:"")+(fhHoursOf()>0?`FishHackの人件費は「納品1日に${fhHoursOf()}時間 × 納品の日数 × 本店の1時間あたりの人件費」で、本店から移しています。`:"")+` FishHackの固定費は原価率${num(cfg.fhRate!=null?cfg.fhRate:60)}%に含めています。`+" 本店の固定費には、会社共通の費用と賞与も入っています。本店とマルコの食材費の分け方は目安です。";
   // 2段目の見出しを1段目の高さぶん下にずらして固定
-  requestAnimationFrame(()=>{const r1=anT.querySelector("thead tr");if(r1)anT.style.setProperty("--anH1",r1.getBoundingClientRect().height+"px")});
+  requestAnimationFrame(fitAnnual);
   const labMonths=months.filter(k=>M[k].lab.size).map(k=>+k.slice(5)+"月");
   document.getElementById("anTiles").innerHTML=`
     <div class="tile"><div class="lb">全社 売上（${cfg.tax||"税抜"}）</div><div class="v">${yen(tS)}</div><div class="d">本店 ${yen(T.本店.s)} ／ マルコ ${yen(T.マルコ.s)} ／ FishHack ${yen(T.fh)}</div>${P.cmpPrev>0?`<div class="d">昨対 <b class="rtv">${(P.cmpCur/P.cmpPrev*100).toFixed(1)}%</b>（前年と比べられる月・事業で計算）</div>`:`<div class="d">昨対：前年の売上データなし</div>`}</div>
