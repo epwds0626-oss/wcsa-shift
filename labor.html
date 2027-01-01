@@ -320,8 +320,7 @@ table.gapd .gap-det th{font-size:12.5px;color:var(--sub);font-weight:700}
   <section class="an-biz"><h3>事業ごとの営業利益</h3>
     <div class="wrap"><table id="anBiz"></table></div>
     <p class="note" id="anBizNote"></p>
-    <div class="an-set"><label for="fhHours">FishHackの作業時間（納品1日あたり・全員の合計・配達込み）<span><input id="fhHours" type="number" min="0" step="0.5" placeholder="0"> 時間</span></label>
-      <label for="fhFixed">FishHackの固定費（1か月・税抜）<span><input id="fhFixed" type="number" min="0" step="1000" placeholder="0"> 円</span></label></div>
+    <div class="an-set"><label for="fhHours">FishHackの作業時間（納品1日あたり・全員の合計・配達込み）<span><input id="fhHours" type="number" min="0" step="0.5" placeholder="0"> 時間</span></label></div>
   </section>
   <div class="legend" style="margin-top:8px"><span style="--c:var(--honten)">本店</span><span style="--c:var(--marco)">マルコ</span><span style="--c:var(--fish)">FishHack</span></div>
   <div class="ancmp"><h2>比較 <span class="h2s">年度：前年度の同じ期間 ／ 四半期：前の四半期・前年の同じ四半期</span></h2><div id="anCmpBox"></div></div>
@@ -761,7 +760,7 @@ async function openAnnual(fy){
 }
 // 事業ごと（本店・マルコ・FishHack）の費用と営業利益。3つの合計は、必ず全社の営業利益と同じになる【2027.1.1】
 //   食材費：日別の表と同じ率で分ける。固定費：マルコ＝マルコの固定費、本店＝残り（共通費・賞与を含む）
-//   FishHackの作業の人件費と固定費は本店に入っている。設定（納品1日の作業時間・月の固定費）を入れると、その分を本店からFishHackへ移す
+//   FishHackの固定費（ガソリン・箱・送料など）は原価率60%に含めてある【2027.1.1 社長確認】ので、別には引かない。作業の人件費は設定の時間の分を本店からFishHackへ移す
 // FishHackの作業時間（納品1日あたり・全員の合計・配達込み）。社長の目安：ふだん1〜2人で30分〜1時間＝0.5〜2時間、多い日は全員で1.5時間【2027.1.1】
 function fhHoursOf(){return cfg.fhHours!=null?num(cfg.fhHours):1.5}
 function bizSplit(k,m,f,fx,xr){
@@ -770,12 +769,12 @@ function bizSplit(k,m,f,fx,xr){
   if(mode==="avg"){const q=foodQuarter(k);fH=sh*q.h;fM=sm*q.m}
   else if(mode==="rate"){fH=sh*foodRateH();fM=sm*foodRateM()}
   else{const rest=f-fF,t=sh+sm;fH=t>0?rest*sh/t:rest;fM=t>0?rest*sm/t:0}
-  const X=fx||0, xM=k>=MARCO_FROM?Math.min(X,marcoFixedOf(k)/(net?1.1:1)*xr):0, xF=Math.min(X-xM,num(cfg.fhFixed)*xr);
+  const X=fx||0, xM=k>=MARCO_FROM?Math.min(X,marcoFixedOf(k)/(net?1.1:1)*xr):0;
   const cF=m.hh>0?Math.min(m.本店.c,fhHoursOf()*(m.fhd||0)*m.本店.c/m.hh):0;
   const mk=(s,f,c,x)=>({s,f,c,x,o:s-f-c-x});
-  return {本店:mk(sh,fH,m.本店.c-cF,X-xM-xF),マルコ:mk(sm,fM,m.マルコ.c,xM),FishHack:mk(sf,fF,cF,xF)};
+  return {本店:mk(sh,fH,m.本店.c-cF,X-xM),マルコ:mk(sm,fM,m.マルコ.c,xM),FishHack:mk(sf,fF,cF,0)};
 }
-function fhLeft(){return [fhHoursOf()>0?"":"人件費",num(cfg.fhFixed)>0?"":"固定費"].filter(Boolean).join("・")}   // まだ本店に入ったままの費用
+function fhLeft(){return fhHoursOf()>0?"":"人件費"}   // まだ本店に入ったままの費用
 let anArgs=null;
 function renderAnnual(fy,months,M,fhOk,labNote){
   anArgs=[fy,months,M,fhOk,labNote];
@@ -832,11 +831,11 @@ function renderAnnual(fy,months,M,fhOk,labNote){
   const anT=document.getElementById("anTable");anT.innerHTML=h;
   // 事業ごとの内訳（年間計）
   const left=fhLeft(), r1=(v,s)=>s>0?`<div class="note">${(v/s*100).toFixed(1)}%</div>`:"";
-  const inH=(b,v)=>b===BT.FishHack&&!v?'<span class="note">本店に含む</span>':yen(v)+r1(v,b.s);
-  const bz=(l,c,b)=>`<td class="l"><b class="${c}">${l}</b></td><td class="sl">${yen(b.s)}</td><td>${yen(b.f)}${r1(b.f,b.s)}</td><td>${inH(b,b.c)}</td><td>${inH(b,b.x)}</td><td>${pf(b.o)}${r1(b.o,b.s)}</td>`;
+  const inH=(b,v,w)=>b===BT.FishHack&&!v?`<span class="note">${w}</span>`:yen(v)+r1(v,b.s);
+  const bz=(l,c,b)=>`<td class="l"><b class="${c}">${l}</b></td><td class="sl">${yen(b.s)}</td><td>${yen(b.f)}${r1(b.f,b.s)}</td><td>${inH(b,b.c,"本店に含む")}</td><td>${inH(b,b.x,"原価に含む")}</td><td>${pf(b.o)}${r1(b.o,b.s)}</td>`;
   const all={s:0,f:0,c:0,x:0,o:0};BZ.forEach(b=>Object.keys(all).forEach(j=>all[j]+=BT[b][j]));
   document.getElementById("anBiz").innerHTML=FT.n?`<thead><tr><th class="l">${FT.n}か月の計</th><th>売上</th><th>食材費</th><th>人件費</th><th>固定費</th><th>営業利益</th></tr></thead><tbody><tr>${bz("本店","gh",BT.本店)}</tr><tr>${bz("マルコ","gm",BT.マルコ)}</tr><tr>${bz("FishHack","gf",BT.FishHack)}</tr><tr class="tot">${bz("全社","",all)}</tr></tbody>`:"";
-  document.getElementById("anBizNote").innerHTML=(left?`<b>FishHackの営業利益は、${left}を引く前の金額です。</b>その分は本店に入っているため、本店は低く、FishHackは高く出ています。下の設定を入れると分けられます。`:"")+(fhHoursOf()>0?`FishHackの人件費は「納品1日に${fhHoursOf()}時間 × 納品の日数 × 本店の1時間あたりの人件費」で、本店から移しています。`:"")+" 本店の固定費には、会社共通の費用と賞与も入っています。本店とマルコの食材費の分け方は目安です。";
+  document.getElementById("anBizNote").innerHTML=(left?`<b>FishHackの営業利益は、${left}を引く前の金額です。</b>その分は本店に入っているため、本店は低く、FishHackは高く出ています。下の設定を入れると分けられます。`:"")+(fhHoursOf()>0?`FishHackの人件費は「納品1日に${fhHoursOf()}時間 × 納品の日数 × 本店の1時間あたりの人件費」で、本店から移しています。`:"")+` FishHackの固定費は原価率${num(cfg.fhRate!=null?cfg.fhRate:60)}%に含めています。`+" 本店の固定費には、会社共通の費用と賞与も入っています。本店とマルコの食材費の分け方は目安です。";
   // 2段目の見出しを1段目の高さぶん下にずらして固定
   requestAnimationFrame(()=>{const r1=anT.querySelector("thead tr");if(r1)anT.style.setProperty("--anH1",r1.getBoundingClientRect().height+"px")});
   const labMonths=months.filter(k=>M[k].lab.size).map(k=>+k.slice(5)+"月");
@@ -2253,7 +2252,7 @@ if(cfg.fhRateVer!==3){cfg.fhRate=60;cfg.fhRateVer=3;saveCfg()}
 if(cfg.foodModeVer!==1){cfg.foodMode="avg";cfg.foodModeVer=1;saveCfg()}
 (()=>{const fmEl=document.getElementById("foodMode");fmEl.value=foodModeOf();fmEl.onchange=()=>{cfg.foodMode=fmEl.value;saveCfg();renderDaily()};
   [["frHonten",35],["frMarco",30]].forEach(([id,def])=>{const el=document.getElementById(id);el.value=cfg[id]!=null?cfg[id]:def;el.oninput=()=>{cfg[id]=el.value===""?def:num(el.value);saveCfg();renderDaily()}})})();
-["fhHours","fhFixed"].forEach(id=>{const el=document.getElementById(id);const v=id==="fhHours"?fhHoursOf():num(cfg[id]);if(v)el.value=v;
+["fhHours"].forEach(id=>{const el=document.getElementById(id);if(fhHoursOf())el.value=fhHoursOf();
   el.onchange=()=>{cfg[id]=Math.max(0,num(el.value));saveCfg();if(anArgs)renderAnnual(...anArgs)}});
 document.getElementById("fhRate").oninput=e=>{cfg.fhRate=e.target.value===""?60:num(e.target.value);saveCfg();renderDaily()};
 document.getElementById("prodTarget").oninput=e=>{cfg.prodTarget=num(e.target.value)||4000;saveCfg();renderDaily()};
