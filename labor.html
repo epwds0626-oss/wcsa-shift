@@ -267,9 +267,27 @@ tbody tr:hover>td{background:color-mix(in srgb,var(--gold) 7%,transparent)}
 .stick>table#daily th,.stick>table#daily td{padding:5px 4px;font-size:inherit}
 .stick>table#daily thead th{font-size:clamp(10px,.66vw,11.5px);white-space:normal;line-height:1.3;letter-spacing:0}
 #daily>tbody>tr:not(.det):not(.sep)>td:first-child{white-space:normal;min-width:62px;max-width:92px;line-height:1.35}
-#daily .chip{margin-left:0;font-size:12px;padding:0 5px;white-space:nowrap}
+#daily .chip{margin-left:0;font-size:min(12px,1em);padding:0 5px;white-space:nowrap}
 #daily .pill{min-width:0;padding:1px 6px;font-size:inherit}
 #daily .sub2,#daily .yoy{font-size:.86em;white-space:nowrap}
+#daily .sub2 .pill{display:inline-block;font-size:1em}
+#daily>tbody>tr.tot>td:first-child .sub2{white-space:normal}
+#daily>tbody>tr:not(.det) .note{font-size:inherit}
+#daily td.rt{background:color-mix(in srgb,var(--gold) 6%,transparent)} .stick>table#daily tr.tot>td.rt{background:color-mix(in srgb,var(--gold) 10%,var(--panel))}
+#daily th.rt{border-right:1px solid var(--line)}
+/* 狭い画面：1日を店ごとの行に並べる【R9.1.2】 */
+.stick>table#daily.nar{font-size:clamp(10.5px,3vw,13.5px);width:100%}
+.stick>table#daily.nar th,.stick>table#daily.nar td{padding:5px 2px}
+.stick>table#daily.nar thead th{font-size:.92em}
+#daily.nar>tbody>tr:not(.det):not(.sep)>td:first-child{min-width:0;max-width:none;font-weight:700}
+#daily.nar>tbody>tr.dr:not(.det):not(.sep)>td:first-child{padding-left:4px;white-space:nowrap}
+#daily.nar .gh{color:var(--honten)}#daily.nar .gm{color:var(--marco)}#daily.nar .gf{color:var(--fish)}
+.stick>table#daily.nar>tbody>tr.dh>td{background:color-mix(in srgb,var(--line) 35%,var(--panel));font-size:1.05em;padding:7px 6px;border-top:2px solid var(--line)}
+#daily.nar .dhh{float:right;font-weight:400;color:var(--sub)}
+#daily.nar tr.da>td{font-weight:700}
+.stick>table#daily.nar>tbody>tr.tot>td{position:static;border-top:1px solid var(--line)}
+.stick>table#daily.nar>tbody>tr.tot.dh>td{border-top:3px solid var(--ink)}
+#daily.nar tr.det .det-in{overflow-x:auto;max-width:calc(100vw - 50px)}
 .gap-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.gap-head h2{margin-right:auto}
 .gap-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px}
 .gap-kpi>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
@@ -1155,20 +1173,38 @@ function renderDaily(){
   const sc=cfg.salesCol||{};document.getElementById("colNote").textContent="売上："+STORES.map(st=>`${st}＝${sc[st]||"未取込"}`).join("　")+(fbSalesStatus?"　｜ "+fbSalesStatus:"");
   document.getElementById("alerts").innerHTML=al.concat(issues).map(a=>`<div class="al ${a.lv}">${a.t}</div>`).join("");
   document.getElementById("sumNote").textContent=`月給者は営業日ごとに一定額を計上（休みの日も含む）。人件費率＝期間の人件費合計÷売上合計（売上0円の営業日も含む。休業日はカレンダーで定休に）。`;
-  // 列：本店（売上・人件費・食材費）／マルコ（同）／FishHack（売上）／全社（売上・人件費・率・食材費・率・固定費・率・営業利益・率）
-  let h=`<thead><tr><th class="l" rowspan="2">日付</th><th colspan="3" class="grp gh">えんやどっと丸（本店）</th><th colspan="3" class="grp gm">マルコ</th><th class="grp gf">FishHack</th><th colspan="9" class="grp">全社</th><th rowspan="2">実働h</th></tr>
-    <tr><th>売上</th><th>人件費</th><th class="rt">食材費</th><th>売上</th><th>人件費</th><th class="rt">食材費</th><th class="rt">売上</th>
-    <th>売上</th><th>人件費</th><th>人件費率</th><th>食材費</th><th>食材費率</th><th>固定費</th><th>固定費率</th><th>営業利益</th><th class="rt">営業利益率</th></tr></thead><tbody>`;
+  // 列：本店・マルコ・全社（売上・人件費・食材費・固定費・営業利益。率は金額の下）／FishHack（売上・営業利益）【R9.1.2 店ごとの営業利益を追加】
+  // 画面が狭いとき（スマホなど）は、1日を「店ごとの行」に並べかえて、横に動かさずに全部見えるようにする
+  const nar=dailyNarrow(), NC=nar?6:19, five="<th>売上</th><th>人件費</th><th>食材費</th><th>固定費</th><th class=\"rt\">営業利益</th>";
+  let h=nar?`<thead><tr><th class="l">店</th>${five}</tr></thead><tbody>`
+    :`<thead><tr><th class="l" rowspan="2">日付</th><th colspan="5" class="grp gh">えんやどっと丸（本店）</th><th colspan="5" class="grp gm">マルコ</th><th colspan="2" class="grp gf">FishHack</th><th colspan="5" class="grp">全社</th><th rowspan="2">実働h</th></tr>
+    <tr>${five}${five}<th>売上</th><th class="rt">営業利益</th>${five}</tr></thead><tbody>`;
   const sumS={本店:0,マルコ:0};
   // 食材費＝売上×原価率（または台帳の率）／固定費＝月の固定費÷暦日数／営業利益＝売上−人件費−食材費−固定費
   const PC=window.PCTX||{RM:{},fr:0.55,fxDay:()=>null};
-  const PT={F:0,X:0,O:0,S:0,L:0,n:0,FH:0,FM:0,FF:0,SH:0,SM:0}, PG={平:{S:0,L:0,F:0,X:0,n:0},休:{S:0,L:0,F:0,X:0,n:0}};
+  const PT={F:0,X:0,O:0,S:0,L:0,n:0,FH:0,FM:0,FF:0,SH:0,SM:0,XH:0,XM:0,CF:0,OH:0,OM:0,OF:0}, PG={平:{S:0,L:0,F:0,X:0,n:0},休:{S:0,L:0,F:0,X:0,n:0}};
   const ov=v=>v==null?"—":`<b style="color:${v>=0?"var(--ok)":"var(--crit)"}">${v<0?"−":""}${yen(Math.abs(v))}</b>`;
   const orc=(o,s)=>o==null||!(s>0)?"—":`<span class="pill ${o>=0?"ok":"c"}">${(o/s*100).toFixed(1)}%</span>`;
   const lrc=(c,s)=>{if(!(s>0)||!c)return "—";const r=c/s*100,t=num(cfg.target||30);return `<span class="pill ${r<=t?"ok":r<=t+5?"w":"c"}">${r.toFixed(1)}%</span>`};
   const sub=(v,s,cls)=>s>0&&v?`<div class="sub2 ${cls||""}">${(v/s*100).toFixed(1)}%</div>`:"";
   const lsub=(c,s)=>{if(!(s>0)||!c)return "";const r=c/s*100,t=num(cfg.target||30);return `<div class="sub2 ${r<=t?"ok":r<=t+5?"w":"c"}">${r.toFixed(1)}%</div>`};
-  const pct=(v,s)=>s>0&&v!=null?(v/s*100).toFixed(1)+"%":"—";
+  const pillSub=p=>p==="—"?"":`<div class="sub2">${p}</div>`;
+  // 店ごとの5列。v＝{s売上,y昨対,c人件費,cr・csr率の計算に使う人件費と売上,f食材費,x固定費,o営業利益,live勤務中,note売上の注記,chip食材費の注記,all全社か}
+  const cellsOf=v=>{const cr=v.cr!=null?v.cr:v.c, cs=v.csr!=null?v.csr:v.s, B=t=>v.all&&t!=="—"?`<b>${t}</b>`:t;
+    return [`<td class="sl">${B(v.s!=null&&(v.s||!v.all)?yen(v.s):"—")}${v.y||""}${v.note||""}</td>`,
+      `<td>${B(v.c?yen(v.c):"—")}${v.all?(cs>0?pillSub(lrc(cr,cs)):""):lsub(cr,cs)}</td>`,
+      `<td>${v.f!=null&&(v.f||v.all)?yen(v.f):"—"}${v.chip||""}${v.f!=null?sub(v.f,v.s):""}</td>`,
+      `<td>${v.x!=null?yen(v.x):"—"}${v.x!=null?sub(v.x,v.s):""}</td>`,
+      `<td class="rt">${v.live?'<span class="note">勤務中</span>':ov(v.o)+(v.all?pillSub(orc(v.o,v.s)):v.o!=null&&v.s>0?`<div class="sub2 ${v.o>=0?"ok":"c"}">${(v.o/v.s*100).toFixed(1)}%</div>`:"")}</td>`].join("")};
+  // FishHack：原価と、本店の人件費のうちFishHackの分（年間まとめと同じ分け方）
+  const fhSub=v=>v.s>0?`${v.f!=null?`<div class="sub2">原価 ${yen(v.f)}</div>`:""}${v.c?`<div class="sub2">人件費 ${yen(v.c)}</div>`:""}`:"";
+  const fhO=v=>v.live&&v.s>0?'<span class="note">勤務中</span>':v.s>0?ov(v.o)+(v.o!=null?`<div class="sub2 ${v.o>=0?"ok":"c"}">${(v.o/v.s*100).toFixed(1)}%</div>`:""):"—";
+  const line=(cls,att,date,H,M,Fh,A,hh)=>!nar
+    ?`<tr class="${cls}"${att}><td class="l">${date}</td>${cellsOf(H)}${cellsOf(M)}<td class="sl">${Fh.s?yen(Fh.s):"—"}${fhSub(Fh)}</td><td class="rt">${fhO(Fh)}</td>${cellsOf(A)}<td>${hh}</td></tr>`
+    :`<tr class="${cls} dh"${att}><td class="l" colspan="6">${date}<span class="dhh">実働 ${hh}h</span></td></tr>
+      <tr class="${cls} dr"${att}><td class="l gh">本店</td>${cellsOf(H)}</tr><tr class="${cls} dr"${att}><td class="l gm">マルコ</td>${cellsOf(M)}</tr>
+      ${Fh.s>0?`<tr class="${cls} dr"${att}><td class="l gf">Fish<br>Hack</td><td class="sl">${yen(Fh.s)}</td><td>${Fh.c?yen(Fh.c):"—"}</td><td>${Fh.f!=null?yen(Fh.f):"—"}</td><td>—</td><td class="rt">${fhO(Fh)}</td></tr>`:""}
+      <tr class="${cls} dr da"${att}><td class="l">全社</td>${cellsOf(A)}</tr>`;
   const todayK=dstr(new Date()), inProg=issuesToday(issues);
   shown.forEach(d=>{
     const b=res[d].本店, m=res[d].マルコ, t=b.cost+m.cost, dw=DOW[new Date(d).getDay()];
@@ -1177,52 +1213,44 @@ function renderDaily(){
     const rc=(pb>0&&sb>0?sb:0)+(pm>0&&sm>0?sm:0), rp=(pb>0&&sb>0?pb:0)+(pm>0&&sm>0?pm:0);
     const cl=closedSet("本店").has(d)&&closedSet("マルコ").has(d);
     const hol=HOLIDAYS[d], ym=d.slice(0,7);
-    const FS=PC.foodSplit?PC.foodSplit(sb||0,sm||0,sf,ym):null, F=FS?FS.h+FS.m+FS.f:null, X=PC.fxDay(d);
+    const FS=PC.foodSplit?PC.foodSplit(sb||0,sm||0,sf,ym):null, F=FS?FS.h+FS.m+FS.f:null, X=PC.fxDay(d), BZ=dayBiz(d,b,m,sb||0,sm||0,sf,FS,X);
     const live=inProg&&d===todayK;  // 勤務中の今日は人件費が未確定のため利益は出さない
     const O=F==null||X==null||live?null:st-t-F-X;
     if(!live&&(O!=null||!K.days.length)){sumS.本店+=sb||0; sumS.マルコ+=sm||0;}  // 計は上の要約と同じ日だけで合計
-    if(O!=null){PT.F+=F;PT.X+=X;PT.O+=O;PT.S+=st;PT.L+=t;PT.n++;PT.FH+=FS.h;PT.FM+=FS.m;PT.FF+=FS.f;PT.SH+=sb||0;PT.SM+=sm||0;
+    if(O!=null){PT.F+=F;PT.X+=X;PT.O+=O;PT.S+=st;PT.L+=t;PT.n++;PT.FH+=FS.h;PT.FM+=FS.m;PT.FF+=FS.f;PT.SH+=sb||0;PT.SM+=sm||0;PT.XH+=BZ.xH;PT.XM+=BZ.xM;PT.CF+=BZ.cF;PT.OH+=BZ.oH;PT.OM+=BZ.oM;PT.OF+=BZ.oF;
       if(!cl){const g=PG[dayKind(d)==="平"?"平":"休"];g.S+=st;g.L+=t;g.F+=F;g.X+=X;g.n++}}
     const pv=(PC.provFood&&PC.provFood(ym))||fixedProv(ym);
     const pvChip=pv?'<span class="chip w" title="食材費または固定費が未確定の月のため仮の率で計算">仮</span>':"";
-    h+=`<tr class="day${cl?" closed":""}" data-d="${d}"><td class="l">${d.slice(5)} <span class="dow-${hol?"日":dw}">${dw}</span>${hol?'<span class="chip s">'+hol+'</span>':""}${cl?'<span class="chip s">定休</span>':""}</td>
-      <td class="sl">${sb!=null?yen(sb):"—"}${yoyTag(sb,pb)}</td><td>${b.cost?yen(b.cost):"—"}${lsub(b.cost,sb)}</td><td class="rt">${FS&&sb?yen(FS.h):"—"}${FS?sub(FS.h,sb):""}</td>
-      <td class="sl">${sm!=null?yen(sm):"—"}${yoyTag(sm,pm)}${fbEst.has(d)?'<span class="chip s" title="年間売上CSVの当月累計−同じ月のほかの日の売上。日報一覧CSVを取り込むと確定値になります">推定</span>':""}</td><td>${m.cost?yen(m.cost):"—"}${lsub(m.cost,sm)}</td><td class="rt">${FS&&sm?yen(FS.m):"—"}${FS?sub(FS.m,sm):""}</td>
-      <td class="sl rt">${sf?yen(sf):"—"}${FS&&sf?`<div class="sub2">原価 ${yen(FS.f)}</div>`:""}</td>
-      <td class="sl"><b>${st?yen(st):"—"}</b>${yoyTag(rc,rp)}</td><td><b>${t?yen(t):"—"}</b></td><td>${st>0?lrc(t,st):"—"}</td>
-      <td>${F==null?"—":yen(F)}${pvChip}</td><td>${F!=null&&st>0?pct(F,st):"—"}</td>
-      <td>${X==null?"—":yen(X)}</td><td>${X!=null&&st>0?pct(X,st):"—"}</td>
-      <td>${live?'<span class="note">勤務中</span>':ov(O)}</td><td class="rt">${orc(O,st)}</td>
-      <td>${(b.h+m.h).toFixed(1)}</td></tr>`;
-    if(openOpen.has(d)) h+=`<tr class="det"><td colspan="18"><div class="det-in">
+    h+=line("day"+(cl?" closed":""),` data-d="${d}"`,
+      `${d.slice(5)} <span class="dow-${hol?"日":dw}">${dw}</span>${hol?'<span class="chip s">'+hol+'</span>':""}${cl?'<span class="chip s">定休</span>':""}`,
+      {s:sb,y:yoyTag(sb,pb),c:b.cost,f:FS?FS.h:null,x:BZ.xH,o:BZ.oH,live},
+      {s:sm,y:yoyTag(sm,pm),c:m.cost,f:FS?FS.m:null,x:BZ.xM,o:BZ.oM,live,note:fbEst.has(d)?'<span class="chip s" title="年間売上CSVの当月累計−同じ月のほかの日の売上。日報一覧CSVを取り込むと確定値になります">推定</span>':""},
+      {s:sf,f:FS?FS.f:null,c:live?0:BZ.cF,o:BZ.oF,live},
+      {all:true,s:st,y:yoyTag(rc,rp),c:t,f:F,x:X,o:O,live,chip:pvChip},(b.h+m.h).toFixed(1));
+    if(openOpen.has(d)) h+=`<tr class="det"><td colspan="${NC}"><div class="det-in">
       <div class="sin"><label for="sb-${d}">本店 売上<input id="sb-${d}" data-d="${d}" data-s="本店" type="number" min="0" step="1" value="${sb??""}"></label>
       <label for="sm-${d}">マルコ 売上<input id="sm-${d}" data-d="${d}" data-s="マルコ" type="number" min="0" step="1" value="${sm??""}"></label></div>
       ${detail(res[d])}</div></td></tr>`;
   });
   const yS=(c,p)=>p>0&&c>0?`<div class="yoy ${c>=p?"up":"down"}">昨対 ${(c/p*100).toFixed(1)}%</div>`:"";
-  h+=`<tr class="tot"><td class="l">計${exNote?`<div class="sub2" style="font-weight:400">${exNote}</div>`:""}</td>
-    <td class="sl">${sumS.本店?yen(sumS.本店):"—"}${yS(yy.本店.c,yy.本店.p)}</td><td>${yen(tot.本店)}${lsub(rs.本店.c,rs.本店.s)}</td><td class="rt">${PT.n?yen(PT.FH):"—"}${PT.n?sub(PT.FH,PT.SH):""}</td>
-    <td class="sl">${sumS.マルコ?yen(sumS.マルコ):"—"}${yS(yy.マルコ.c,yy.マルコ.p)}</td><td>${yen(tot.マルコ)}${lsub(rs.マルコ.c,rs.マルコ.s)}</td><td class="rt">${PT.n?yen(PT.FM):"—"}${PT.n?sub(PT.FM,PT.SM):""}</td>
-    <td class="sl rt">${fhTot?yen(fhTot):"—"}${PT.n&&PT.FF?`<div class="sub2">原価 ${yen(PT.FF)}</div>`:""}</td>
-    <td class="sl">${allS?yen(allS):"—"}${yS(yy.本店.c+yy.マルコ.c,yy.本店.p+yy.マルコ.p)}</td><td>${yen(all)}</td><td>${allS?lrc(allC,allS):"—"}</td>
-    <td>${PT.n?yen(PT.F):"—"}</td><td>${PT.n?pct(PT.F,PT.S):"—"}</td><td>${PT.n?yen(PT.X):"—"}</td><td>${PT.n?pct(PT.X,PT.S):"—"}</td>
-    <td>${PT.n?ov(PT.O):"—"}</td><td class="rt">${PT.n?orc(PT.O,PT.S):"—"}</td><td>${(hrs.本店+hrs.マルコ).toFixed(1)}</td></tr>`;
-  [["平","平日 1日平均"],["休","土日祝 1日平均"]].forEach(([k,lb])=>{const g=PG[k];if(!g.n)return;const O=g.S-g.L-g.F-g.X,n=g.n;
-    h+=`<tr class="subrow avg"><td class="l">${lb}</td><td colspan="7"></td><td class="sl">${yen(g.S/n)}</td><td>${yen(g.L/n)}</td><td>${pct(g.L,g.S)}</td><td>${yen(g.F/n)}</td><td>${pct(g.F,g.S)}</td><td>${yen(g.X/n)}</td><td>${pct(g.X,g.S)}</td><td>${ov(O/n)}</td><td class="rt">${orc(O,g.S)}</td><td></td></tr>`});
+  const on=PT.n>0;
+  h+=line("tot","",`計${exNote?`<div class="sub2" style="font-weight:400">${exNote}</div>`:""}`,
+    {s:sumS.本店||null,y:yS(yy.本店.c,yy.本店.p),c:tot.本店,cr:rs.本店.c,csr:rs.本店.s,f:on?PT.FH:null,x:on?PT.XH:null,o:on?PT.OH:null},
+    {s:sumS.マルコ||null,y:yS(yy.マルコ.c,yy.マルコ.p),c:tot.マルコ,cr:rs.マルコ.c,csr:rs.マルコ.s,f:on?PT.FM:null,x:on?PT.XM:null,o:on?PT.OM:null},
+    {s:fhTot,f:on?PT.FF:null,c:PT.CF,o:on?PT.OF:null},
+    {all:true,s:allS,y:yS(yy.本店.c+yy.マルコ.c,yy.本店.p+yy.マルコ.p),c:all,cr:allC,csr:allS,f:on?PT.F:null,x:on?PT.X:null,o:on?PT.O:null},(hrs.本店+hrs.マルコ).toFixed(1));
+  [["平","平日 1日平均"],["休","土日祝 1日平均"]].forEach(([k,lb])=>{const g=PG[k];if(!g.n)return;const n=g.n, A=cellsOf({all:true,s:g.S/n,c:g.L/n,f:g.F/n,x:g.X/n,o:(g.S-g.L-g.F-g.X)/n});
+    h+=nar?`<tr class="subrow avg dh"><td class="l" colspan="6">${lb}</td></tr><tr class="subrow avg dr"><td class="l">全社</td>${A}</tr>`:`<tr class="subrow avg"><td class="l">${lb}</td><td colspan="12"></td>${A}<td></td></tr>`});
   if(after.length){
-    h+=`<tr class="sep"><td class="l" colspan="18">打刻CSV未取込の日（売上のみ・人件費率は計算しません）</td></tr>`;
+    h+=`<tr class="sep"><td class="l" colspan="${NC}">打刻CSV未取込の日（売上のみ・人件費率は計算しません）</td></tr>`;
     after.forEach(d=>{
       const dw=DOW[new Date(d).getDay()], hol=HOLIDAYS[d];
       const sb=salesOf(d,"本店"), sm=salesOf(d,"マルコ"), sf=fhSales(d), st=(sb||0)+(sm||0)+sf;
-      h+=`<tr class="closed"><td class="l">${d.slice(5)} <span class="dow-${hol?"日":dw}">${dw}</span><span class="chip w">打刻未取込</span></td>
-        <td class="sl">${sb!=null?yen(sb):"—"}</td><td>—</td><td class="rt">—</td>
-        <td class="sl">${sm!=null?yen(sm):"—"}</td><td>—</td><td class="rt">—</td>
-        <td class="sl rt">${sf?yen(sf):"—"}</td>
-        <td class="sl">${st?yen(st):"—"}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="rt">—</td><td>—</td></tr>`;
+      h+=line("closed","",`${d.slice(5)} <span class="dow-${hol?"日":dw}">${dw}</span><span class="chip w">打刻未取込</span>`,{s:sb},{s:sm},{s:sf},{all:true,s:st},"—");
     });
   }
   h+=`</tbody>`;
-  const tb=document.getElementById("daily"); tb.innerHTML=h;
+  const tb=document.getElementById("daily"); tb.classList.toggle("nar",nar); tb.innerHTML=h; fitDaily();
   requestAnimationFrame(()=>{const r1=tb.querySelector("thead tr");if(r1)tb.style.setProperty("--h1",r1.getBoundingClientRect().height+"px")});
   tb.querySelectorAll("tr.day").forEach(tr=>tr.onclick=()=>{const d=tr.dataset.d;openOpen.has(d)?openOpen.delete(d):openOpen.add(d);renderDaily()});
   tb.querySelectorAll(".sin input").forEach(inp=>{inp.onclick=e=>e.stopPropagation();inp.onchange=e=>{
@@ -1232,6 +1260,25 @@ function renderDaily(){
   try{renderTrendL(res,shown,inProg)}catch(e){console.error("推移グラフの描画に失敗",e)}
   try{renderCmp()}catch(e){console.error("1日の比較の描画に失敗",e)}
 }
+// 1日の営業利益を店ごとに分ける【追加 R9.1.2】。3つを足すと全社の営業利益になる（年間まとめの bizSplit と同じ分け方）
+//  固定費：マルコ＝マルコ固定費の日割り、本店＝残り、FishHack＝0
+//  人件費：FishHackの分＝納品のある日の作業時間（設定）×本店の1時間あたりの人件費。本店の利益からは外す
+function dayBiz(d,b,m,sb,sm,sf,FS,X){
+  const ym=d.slice(0,7), net=(cfg.tax||"税抜")==="税抜", [y,mo]=ym.split("/").map(Number);
+  const xM=X==null?null:ym>=MARCO_FROM?Math.min(X,marcoFixedOf(ym)/(net?1.1:1)/new Date(y,mo,0).getDate()):0, xH=X==null?null:X-xM;
+  const cF=sf>0&&b.h>0?Math.min(b.cost,fhHoursOf()*b.cost/b.h):0, ok=FS&&X!=null;
+  return {xH,xM,cF,oH:ok?sb-(b.cost-cF)-FS.h-xH:null,oM:ok?sm-m.cost-FS.m-xM:null,oF:ok?sf-cF-FS.f:null};
+}
+// 日別の表：狭い画面かどうか／横にはみ出す時は収まるまで字を少しずつ小さくする
+const DAILY_NARROW=1180;
+function dailyNarrow(){return window.innerWidth<DAILY_NARROW}
+function fitDaily(){
+  const w=document.getElementById("dailyWrap"),t=document.getElementById("daily");if(!w||!t||!t.rows.length||!w.clientWidth)return;
+  t.style.fontSize="";let f=parseFloat(getComputedStyle(t).fontSize);const lo=t.classList.contains("nar")?9:9.5;
+  while(w.scrollWidth>w.clientWidth&&f>lo){f-=.25;t.style.fontSize=f+"px"}
+}
+window.addEventListener("resize",()=>{const t=document.getElementById("daily");if(!t||!t.rows.length)return;if(t.classList.contains("nar")!==dailyNarrow())renderDaily();else fitDaily()});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitDaily);
 // ===== 1日の比較（先週・先月・前年）【追加 R8.11.23】 =====
 // 選んだ1日を、先週の同じ曜日（7日前）・先月の同じ曜日（28日前＝4週前）・前年の同じ曜日（364日前＝POSの前年実績と同じ）と並べる。
 // 人件費：各日が属する給与期間の打刻を給与システムから取り、日別の表と同じ compute() で計算（表示中の期間とは別に取得）。
@@ -2097,7 +2144,7 @@ function renderProfit(res,shown,todayOpen){
     if(!r)return `${mm}：食材費が未入力（入力すると計算します）`;
     if(r.prov)return `${mm}：未入力のため ${+r.from.slice(5)}月の率（店の食材費率 ${(r.rate*100).toFixed(1)}%）で仮計算`;
     return `${mm}：仕入 ${yen(r.P)}（${cfg.tax||"税抜"}・${r.src==="台帳"?"預金台帳から集計":"手入力"}）− FishHack原価 ${yen(r.fhCost-r.ecCost)} − 通販の原価 ${yen(r.ecCost)}（売上 ${yen(r.fhS)}×${Math.round(fr*100)}%${r.fhOk?"":"・未取得"}）＝ 店の食材費 ${yen(r.P-r.fhCost)} ÷ 店の売上 ${yen(r.R)}（${r.n}日分）→ <b>食材費率 ${(r.rate*100).toFixed(1)}%</b>${r.rate<0.2||r.rate>0.5?' <span class="chip w">要確認</span>':""}`});
-  document.getElementById("profitNote").innerHTML=notes.join("<br>")+(rateMode?`<br>食材費＝各事業の売上×原価率（設定値）。台帳の仕入は参考表示（差が大きい月は、在庫の増減・まとめ払い・原価率のずれを確認）。`:"")+`<br>利益＝売上（本店＋マルコ＋FishHack）− 人件費 − 食材費。営業利益＝利益−固定費（月の固定費を暦日で日割り。定休日にも固定費はかかるため、定休日は営業利益がマイナスになります）。食材費は月の合計を売上に比例して日に割り振った推定値で、月の合計は正確ですが日ごとの数字は目安です。食材費は支払月ではなく<b>仕入れた月</b>の金額を入れてください（例：9月分＝10月に払う「9月問屋支払」＋9月の小口・カード仕入）。`;
+  document.getElementById("profitNote").innerHTML=notes.join("<br>")+(rateMode?`<br>食材費＝各事業の売上×原価率（設定値）。台帳の仕入は参考表示（差が大きい月は、在庫の増減・まとめ払い・原価率のずれを確認）。`:"")+`<br>利益＝売上（本店＋マルコ＋FishHack）− 人件費 − 食材費。店ごとの営業利益は、固定費をマルコ固定費の日割りと残り（本店）に分け、FishHackの作業分の人件費（納品1日に${fhHoursOf()}時間）を本店から外してFishHackに付けた金額です。3つを足すと全社になります。<br>営業利益＝利益−固定費（月の固定費を暦日で日割り。定休日にも固定費はかかるため、定休日は営業利益がマイナスになります）。食材費は月の合計を売上に比例して日に割り振った推定値で、月の合計は正確ですが日ごとの数字は目安です。食材費は支払月ではなく<b>仕入れた月</b>の金額を入れてください（例：9月分＝10月に払う「9月問屋支払」＋9月の小口・カード仕入）。`;
 }
 function renderProd(res,shown,todayOpen){
   const el=document.getElementById("prodTable"); if(!el)return;
